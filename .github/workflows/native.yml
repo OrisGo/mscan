@@ -64,6 +64,8 @@ jobs:
         env:
           MSCAN_STRESS_ROUNDS: '10000'
         run: moon run --target native tests/verify.mbtx
+      - name: Verify command failure propagation
+        run: moon test --target native tests/verify.mbtx
       - name: Verify real Nmap loopback integration
         if: runner.os != 'Windows'
         run: moon run --target native tests/nmap_smoke.mbtx

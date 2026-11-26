@@ -13,13 +13,13 @@ async fn main {
   let arch = match @env.get_env_var("RUNNER_ARCH") {
     Some(arch) => arch
     None => if @async.platform is Windows { @env.get_env_var("PROCESSOR_ARCHITECTURE").unwrap_or("unknown") }
-      else { @process.run("uname", ["-m"], stdout=Collect).stdout_text().trim().to_owned() }
+      else { @process.run("uname", ["-m"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned() }
   }
   let source = "_build/native/release/build/cmd/main/main.exe"
-  let version = @process.run(source, ["--version"], stdout=Collect).stdout_text().trim().to_owned()
-  let toolchain = @process.run("moon", ["version"], stdout=Collect).stdout_text().trim().to_owned()
-  let revision = @process.run("git", ["rev-parse", "HEAD"], stdout=Collect).stdout_text().trim().to_owned()
-  let dirty = !@process.run("git", ["status", "--porcelain"], stdout=Collect).stdout_text().is_empty()
+  let version = @process.run(source, ["--version"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned()
+  let toolchain = @process.run("moon", ["version"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned()
+  let revision = @process.run("git", ["rev-parse", "HEAD"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned()
+  let dirty = !@process.run("git", ["status", "--porcelain"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().is_empty()
   let staging = @fs.tmpdir(prefix="mscan-package-")
   defer @fs.remove(staging, recursive=true)
   let executable = if @async.platform is Windows { "mscan.exe" } else { "mscan" }
@@ -41,15 +41,15 @@ async fn main {
   let release_version = version.split(" ").last().unwrap()
   let filename = "mscan-\{release_version}-\{platform}-\{arch}.tar.gz"
   let archive = "dist/" + filename
-  ignore(@process.run("tar", ["-czf", archive, "-C", staging, "."]))
-  let digest = @process.run("openssl", ["dgst", "-sha256", archive], stdout=Collect).stdout_text()
+  ignore(@process.run("tar", ["-czf", archive, "-C", staging, "."], accepted_exit_code=code => code == 0))
+  let digest = @process.run("openssl", ["dgst", "-sha256", archive], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text()
     .split("=").last().unwrap().trim().to_owned()
   guard digest.length() == 64 else { raise Failure("invalid archive SHA-256") }
   @fs.write_text(archive + ".sha256", "\{digest}  \{filename}\n")
   let unpacked = @fs.tmpdir(prefix="mscan-package-check-")
   defer @fs.remove(unpacked, recursive=true)
-  ignore(@process.run("tar", ["-xzf", archive, "-C", unpacked]))
-  assert_eq(@process.run(unpacked + "/" + executable, ["--version"], stdout=Collect).stdout_text().trim().to_owned(), version)
+  ignore(@process.run("tar", ["-xzf", archive, "-C", unpacked], accepted_exit_code=code => code == 0))
+  assert_eq(@process.run(unpacked + "/" + executable, ["--version"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned(), version)
   assert_eq(@fs.read_binary(unpacked + "/MOONBIT_CORE_NOTICE"), @fs.read_binary(moon_root + "/lib/core/NOTICE"))
   assert_true(@fs.exists(unpacked + "/MOONBIT_CORE_MODULE"))
   println("Packaged " + archive)

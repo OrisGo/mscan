@@ -17,7 +17,7 @@ async fn main {
   ignore(@process.run("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes",
     "-keyout", key, "-out", certificate, "-days", "1", "-subj", "/CN=localhost",
     "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
-    stdout=Discard, stderr=Discard))
+    stdout=Discard, stderr=Discard, accepted_exit_code=code => code == 0))
   let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   let address = reservation.local_addr()
   reservation.close()
@@ -33,7 +33,7 @@ async fn main {
     assert_true(ready)
     let result = @process.run("_build/native/release/build/cmd/main/main.exe",
       ["127.0.0.1", "-p", address.port.to_string(), "--probe", "https", "--format", "jsonl"],
-      stdout=Collect, stderr=Collect)
+      stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
     let record = @json.parse(result.stdout_text().trim())
     assert_true(record is { "state": String("open"), "service": {
       "protocol": String("https"), "http_status": Number(200, ..),
@@ -46,13 +46,13 @@ async fn main {
       (["--cert-verify", "--cert-ca-file", certificate], "verified")] {
       let args = ["127.0.0.1", "-p", address.port.to_string(), "--probe", "https", "--format", "jsonl"]
       args.append(extra)
-      let checked = @process.run("_build/native/release/build/cmd/main/main.exe", args, stdout=Collect, stderr=Collect)
+      let checked = @process.run("_build/native/release/build/cmd/main/main.exe", args, stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
       let record = @json.parse(checked.stdout_text())
       assert_true(record is { "service": { "certificate": { "verification": { "status": String(actual), .. }, .. }, .. }, .. } && actual == status)
     }
     let unavailable = @process.run("_build/native/release/build/cmd/main/main.exe",
       ["127.0.0.1", "-p", address.port.to_string(), "--probe", "https", "--format", "jsonl", "--openssl", "/nonexistent/mscan-openssl"],
-      stdout=Collect, stderr=Collect)
+      stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
     assert_true(@json.parse(unavailable.stdout_text()) is { "state": String("open"), "service": {
       "protocol": String("https"), "certificate_der_base64": String(_), "certificate_error": String(_), .. }, .. })
     child.cancel()

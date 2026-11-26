@@ -15,6 +15,9 @@ versions. The local `moon version` build identifier is not used as a download
 archive tag: `0.1.20261126` returned HTTP 403 on all three runners. Historical
 local validation does not pin a remotely available SDK archive. New channel
 compatibility is established by the native check/test/build steps in each run.
+Verification, packaging, certificate helpers and Nmap handoff explicitly require
+successful child exit codes. The CI script has a separate regression test that
+proves a failing child command stops the gate rather than reporting success.
 
 ```sh
 moon run --target native cmd/main -- --help

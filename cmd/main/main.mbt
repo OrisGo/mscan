@@ -229,6 +229,7 @@ async fn run(options : Options, audit : Audit) -> Int32 {
             stdout=Stderr,
             stderr=Stderr,
             cancel_handler=@process.hard_cancel(),
+            accepted_exit_code=code => code == 0,
           ),
         )
       }

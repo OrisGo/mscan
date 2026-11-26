@@ -6,16 +6,29 @@ import {
 ----
 
 ///|
+async fn checked(program : String, args : ArrayView[String]) -> Unit {
+  ignore(@process.run(program, args, accepted_exit_code=code => code == 0))
+}
+
+///|
+async test "CI gate rejects nonzero child exit status" {
+  try checked("moon", ["--mscan-invalid-command-regression"]) catch {
+    @process.CommandFailed(code, ..) => assert_true(code != 0)
+    err => raise err
+  } noraise { _ => fail("a failing command must stop verification") }
+}
+
+///|
 async fn main {
-  ignore(@process.run("moon", ["check", "--target", "native", "--deny-warn"]))
-  ignore(@process.run("moon", ["test", "--target", "native"]))
-  ignore(@process.run("moon", ["test", "--target", "native", "--release"]))
-  ignore(@process.run("moon", ["build", "--target", "native", "--release"]))
-  ignore(@process.run("moon", ["run", "--target", "native", "tests/cli_smoke.mbtx"]))
-  ignore(@process.run("moon", ["run", "--target", "native", "tests/tls_smoke.mbtx"]))
-  ignore(@process.run("moon", ["run", "--target", "native", "--release", "tests/stress"]))
-  ignore(@process.run("moon", ["info", "--target", "native"]))
-  ignore(@process.run("moon", ["fmt"]))
-  ignore(@process.run("git", ["diff", "--check"]))
+  checked("moon", ["check", "--target", "native", "--deny-warn"])
+  checked("moon", ["test", "--target", "native"])
+  checked("moon", ["test", "--target", "native", "--release"])
+  checked("moon", ["build", "--target", "native", "--release"])
+  checked("moon", ["run", "--target", "native", "tests/cli_smoke.mbtx"])
+  checked("moon", ["run", "--target", "native", "tests/tls_smoke.mbtx"])
+  checked("moon", ["run", "--target", "native", "--release", "tests/stress"])
+  checked("moon", ["info", "--target", "native"])
+  checked("moon", ["fmt"])
+  checked("git", ["diff", "--check"])
   println("Native verification passed")
 }

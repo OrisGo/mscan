@@ -89,6 +89,10 @@ async fn main {
     extra_env={ "MSCAN_TEST_NMAP_HANG": "1" }, stdout=Collect, stderr=Collect, accepted_exit_code=_ => true))
   assert_eq(hanging.exit_code, 124)
   assert_true(hanging.stderr_text().contains("nmap-fixture ports="))
+  let rejected = @process.run(binary, ["127.0.0.1", "-p", port, "--nmap",
+    "_build/native/release/build/tests/nmap_fixture/nmap_fixture.exe"],
+    extra_env={ "MSCAN_TEST_NMAP_FAIL": "1" }, stdout=Collect, stderr=Collect)
+  assert_eq(rejected.exit_code, 1)
   let rules_path = directory + "/rules.json"
   @fs.write_text(rules_path,
     "{\"version\":1,\"rules\":[{\"id\":\"fixture.server\",\"name\":\"fixture HTTP\",\"field\":\"server\",\"contains\":\"fixture\"}]}")
@@ -116,7 +120,7 @@ async fn main {
       stdout=Discard, stderr=Discard, accepted_exit_code=_ => true,
       cancel_handler=@process.graceful_cancel(timeout=1000))
     @async.sleep(100)
-    ignore(@process.run("kill", ["-INT", child.pid.to_string()]))
+    ignore(@process.run("kill", ["-INT", child.pid.to_string()], accepted_exit_code=code => code == 0))
     assert_eq(@async.with_timeout(2000, () => child.wait()), 130)
     assert_true(@json.parse(@fs.read_lines(cancel_audit).last().unwrap()) is {
       "event": String("finished"), "data": { "reason": String("cancelled"), .. }, .. })

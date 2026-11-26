@@ -109,6 +109,7 @@ pub async fn inspect_certificate(
     stdout=Collect,
     stderr=Collect,
     cancel_handler=@process.hard_cancel(),
+    accepted_exit_code=code => code == 0,
   )
   let mut verification : CertificateVerification = {
     status: "not_checked",
@@ -126,6 +127,7 @@ pub async fn inspect_certificate(
         stdout=Discard,
         stderr=Collect,
         cancel_handler=@process.hard_cancel(),
+        accepted_exit_code=code => code == 0,
       ),
     )
     let args = ["verify", "-purpose", "sslserver"]

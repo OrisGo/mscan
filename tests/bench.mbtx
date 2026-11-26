@@ -18,7 +18,7 @@ async fn main {
     let started = @async.now()
     let result = @process.run("_build/native/release/build/cmd/main/main.exe",
       ["127.0.0.1", "-p", "1-1024", "--concurrency", "128", "--rate", "1000"],
-      stdout=Discard, stderr=Collect)
+      stdout=Discard, stderr=Collect, accepted_exit_code=code => code == 0)
     samples.push(Json::number((@async.now() - started).to_double()))
     assert_true(result.stderr_text().contains("completed=1024"))
   }

@@ -1,6 +1,9 @@
 ///|
 // Test-only executable: confirms argument boundaries and stdout redirection.
 async fn main {
+  if @env.get_env_var("MSCAN_TEST_NMAP_FAIL") is Some("1") {
+    @env.exit(3)
+  }
   let args = @env.args()
   if args.length() != 15 ||
     args[1] != "-sT" ||

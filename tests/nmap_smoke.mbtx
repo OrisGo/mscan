@@ -11,7 +11,7 @@ import {
 ///|
 async fn main {
   let nmap = @env.get_env_var("MSCAN_NMAP").unwrap_or("nmap")
-  let version = @process.run(nmap, ["--version"], stdout=Collect, stderr=Collect)
+  let version = @process.run(nmap, ["--version"], stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
   assert_true(version.stdout_text().contains("Nmap version"))
   let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()
@@ -21,7 +21,7 @@ async fn main {
     }, allow_failure=true))
     let result = @process.run("_build/native/release/build/cmd/main/main.exe",
       ["127.0.0.1", "-p", server.local_addr().port.to_string(), "--nmap", nmap,
-        "--format", "jsonl", "--deadline", "20000"], stdout=Collect, stderr=Collect)
+        "--format", "jsonl", "--deadline", "20000"], stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
     assert_true(@json.parse(result.stdout_text()) is { "state": String("open"), .. })
     assert_true(result.stderr_text().contains("Nmap done:"))
     assert_true(result.stderr_text().contains(server.local_addr().port.to_string() + "/tcp"))
