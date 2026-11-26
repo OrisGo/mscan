@@ -35,6 +35,21 @@ async fn main {
   let input = directory + "/targets.txt"
   let output = directory + "/results.jsonl"
   let scope = directory + "/scope.txt"
+  let audit = directory + "/audit.jsonl"
+  let never_output = directory + "/never-created.txt"
+  let preview = invoke(["example.invalid", "-p", "80,443", "--dry-run", "--audit", audit,
+    "--output", never_output, "--nmap", "/nonexistent/mscan-nmap"])
+  assert_eq(preview.exit_code, 0)
+  assert_false(@fs.exists(never_output))
+  assert_true(@json.parse(preview.stdout_text()) is { "dns_resolved": False, "plan": {
+    "dns_pending": [String("example.invalid")], "worst_case_attempts": Number(2, ..), .. }, .. })
+  let events = @fs.read_lines(audit)
+  assert_eq(events.length(), 3)
+  assert_true(@json.parse(events[2]) is { "event": String("finished"), "data": { "reason": String("preview"), .. }, .. })
+  let deadline_audit = directory + "/deadline.jsonl"
+  assert_eq(invoke(["127.0.0.1", "-p", "1-100", "--rate", "1", "--deadline", "50", "--audit", deadline_audit]).exit_code, 124)
+  assert_true(@json.parse(@fs.read_lines(deadline_audit).last().unwrap()) is {
+    "event": String("finished"), "data": { "reason": String("deadline"), .. }, .. })
   @fs.write_text(scope, "# approved local fixture\n127.0.0.1\n")
   @fs.write_text(input, "# local fixture\n127.0.0.1 # inline comment\n127.0.0.1\n")
   let result = invoke(["-f", input, "-p", port, "--format", "jsonl", "-o", output])
@@ -87,12 +102,15 @@ async fn main {
       "findings": Array(findings), "errors": Array([]), .. }, .. } && findings.length() == 2)
   })
   @async.with_task_group(group => {
+    let cancel_audit = directory + "/cancel.jsonl"
     let child = @process.spawn(group, binary,
-      ["127.0.0.1", "-p", "1-65535", "--rate", "1"],
+      ["127.0.0.1", "-p", "1-65535", "--rate", "1", "--audit", cancel_audit],
       stdout=Discard, stderr=Discard, accepted_exit_code=_ => true)
     @async.sleep(100)
     ignore(@process.run("/usr/bin/kill", ["-INT", child.pid.to_string()]))
     assert_eq(@async.with_timeout(2000, () => child.wait()), 130)
+    assert_true(@json.parse(@fs.read_lines(cancel_audit).last().unwrap()) is {
+      "event": String("finished"), "data": { "reason": String("cancelled"), .. }, .. })
   })
   println("CLI smoke passed (input, JSONL, output safety, exclusions, SIGINT)")
 }

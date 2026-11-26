@@ -17,11 +17,7 @@ async fn main {
         return 0
       }
       let options = parse_args(args[1:])
-      if options.deadline_ms > 0 {
-        @async.with_timeout(options.deadline_ms, () => run(options))
-      } else {
-        run(options)
-      }
+      execute(options)
     } catch {
       @mscan.InputError(message) => {
         @stdio.stderr.text.write("mscan: \{message}\nUse --help for usage.\n")
@@ -46,12 +42,10 @@ async fn main {
 }
 
 ///|
-async fn run(options : Options) -> Int32 {
+async fn run(options : Options, audit : Audit) -> Int32 {
   let targets = options.targets.copy()
   for path in options.files {
-    let file = @fs.open(path, mode=ReadOnly)
-    defer file.close()
-    while file.text.read_line() is Some(line) {
+    for line in read_bounded_text(path, "target").split("\n") {
       let value = line.split("#").next().unwrap().trim()
       if !value.is_empty() {
         targets.push(value.to_owned())
@@ -87,6 +81,25 @@ async fn run(options : Options) -> Int32 {
   })
   guard !ports.is_empty() else {
     raise @mscan.InputError("all ports are excluded")
+  }
+  let preview = plan.preview(
+    ports,
+    scope~,
+    retries=options.retries,
+    max_hosts=options.max_hosts,
+    max_attempts=options.max_attempts,
+  )
+  audit.write("plan", preview.to_json())
+  if options.dry_run {
+    let record : Json = {
+      "schema_version": 1,
+      "task_id": audit.id,
+      "policy": options.policy(),
+      "plan": preview.to_json(),
+      "dns_resolved": false,
+    }
+    @stdio.stdout.text.write(record.stringify() + "\n")
+    return 0
   }
   let detectors : Array[&@mscan.Detector] = []
   if options.checks {
@@ -143,6 +156,7 @@ async fn run(options : Options) -> Int32 {
       } else {
         result
       }
+      audit.write("result", result.to_json())
       completed += 1
       if result.state == Open {
         open += 1
@@ -179,10 +193,21 @@ async fn run(options : Options) -> Int32 {
   @stdio.stderr.text.write(
     "completed=\{summary.completed} open=\{summary.open} closed=\{summary.closed} timed_out=\{summary.timed_out} failed=\{summary.failed}\n",
   )
+  audit.write("summary", {
+    "completed": Json::number(summary.completed.to_double()),
+    "open": Json::number(summary.open.to_double()),
+    "closed": Json::number(summary.closed.to_double()),
+    "timed_out": Json::number(summary.timed_out.to_double()),
+    "failed": Json::number(summary.failed.to_double()),
+  })
   if options.nmap is Some(program) {
     for address, ports in discovered {
       // Bound argv size on systems with per-argument length limits.
       for start = 0; start < ports.length(); start = start + 1000 {
+        audit.write("nmap_started", {
+          "address": address,
+          "ports": ports[start:Int32::min(start + 1000, ports.length())],
+        })
         ignore(
           @process.run(
             program,

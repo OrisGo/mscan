@@ -145,6 +145,20 @@ Active vulnerability/authentication checks are not implemented in this baseline.
 
 ## Scope and operational safety
 
+`--dry-run` prints a schema-v1 JSON plan (compact targets, numeric scope, ports,
+host count, worst-case attempts including retries, and configured policy).
+It does not resolve names, connect, invoke Nmap, or create the result file.
+`dns_pending` identifies names that still require destination scope validation
+at execution time. A successful preview is not proof those names are in scope.
+
+`--audit PATH` creates a new JSONL file with restrictive permissions where
+supported. Schema-v1 events carry a random task ID, sequence, Unix/elapsed time,
+and plan/result/summary/termination data. Completed, rejected, deadline, error,
+and cancellation outcomes are recorded after argument parsing. Audit write
+errors stop execution; existing logs are never overwritten. Logs can contain
+sensitive asset information. Abrupt process termination or storage failures can
+leave a partial log; audit files are not tamper-proof.
+
 Only scan assets you own or have explicit permission to test. By default the
 CLI and library only permit loopback destinations (127.0.0.0/8 and ::1).
 For other destinations, provide `--scope authorized-scope.txt`, containing one

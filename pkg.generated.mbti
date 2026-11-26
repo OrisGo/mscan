@@ -67,6 +67,17 @@ pub fn RuleSet::parse(String) -> Self raise InputError
 pub impl Detector for RuleSet
 
 #derive(@debug.Debug)
+pub struct ScanPreview {
+  hosts : Int64
+  ports : Array[Int32]
+  worst_case_attempts : Int64
+  targets : Array[String]
+  dns_pending : Array[String]
+  scope : @json.Json
+}
+pub fn ScanPreview::to_json(Self) -> @json.Json
+
+#derive(@debug.Debug)
 pub struct ScanResult {
   target : String
   address : String
@@ -100,6 +111,7 @@ pub struct Scope {
 pub fn Scope::contains(Self, String) -> Bool raise InputError
 pub fn Scope::loopback() -> Self
 pub fn Scope::parse(ArrayView[String]) -> Self raise InputError
+pub fn Scope::to_json(Self) -> @json.Json
 
 #derive(@debug.Debug)
 pub struct ServiceInfo {
@@ -119,6 +131,7 @@ pub struct TargetPlan {
 }
 pub fn TargetPlan::hosts(Self) -> Iter[String]
 pub fn TargetPlan::parse(ArrayView[String], exclude? : ArrayView[String]) -> Self raise InputError
+pub fn TargetPlan::preview(Self, ArrayView[Int32], scope? : Scope, retries? : Int32, max_hosts? : Int32, max_attempts? : Int32) -> ScanPreview raise InputError
 
 // Type aliases
 

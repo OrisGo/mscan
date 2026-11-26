@@ -26,6 +26,8 @@ priv struct Options {
   mut scope_file : String?
   mut max_hosts : Int32
   mut max_attempts : Int32
+  mut dry_run : Bool
+  mut audit_path : String?
 }
 
 ///|
@@ -84,11 +86,17 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
     scope_file: None,
     max_hosts: 256,
     max_attempts: 65536,
+    dry_run: false,
+    audit_path: None,
   }
   let mut index = 0
   while index < args.length() {
     let flag = args[index]
     index += 1
+    if flag == "--dry-run" {
+      options.dry_run = true
+      continue
+    }
     if flag == "--checks" {
       options.checks = true
       continue
@@ -124,6 +132,7 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
         options.timeout_ms = number(value, flag, 1, 2147483647)
       "--rate" => options.rate = number(value, flag, 1, 1000)
       "--scope" => options.scope_file = Some(value)
+      "--audit" => options.audit_path = Some(value)
       "--max-hosts" => options.max_hosts = number(value, flag, 1, 2147483647)
       "--max-attempts" =>
         options.max_attempts = number(value, flag, 1, 2147483647)
@@ -182,6 +191,8 @@ let help : String =
   #|      --scope PATH             Authorized numeric IP/CIDR allowlist (default: loopback only)
   #|      --max-hosts N            Planned target limit (default: 256)
   #|      --max-attempts N         TCP attempt budget including retries (default: 65536)
+  #|      --dry-run                Validate and print JSON plan without DNS/TCP/Nmap
+  #|      --audit PATH             Write lifecycle and result JSONL to a new audit file
   #|  -c, --concurrency N          Worker limit (default: 32; 1..1024)
   #|  -t, --timeout MS             Connect/DNS timeout (default: 1000)
   #|      --rate N                 Connection starts/sec (default: 100; 1..1000)
