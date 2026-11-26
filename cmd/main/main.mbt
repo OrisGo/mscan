@@ -16,11 +16,22 @@ async fn main {
         @stdio.stdout.text.write("mscan 0.1.0\n")
         return 0
       }
-      run(parse_args(args[1:]))
+      let options = parse_args(args[1:])
+      if options.deadline_ms > 0 {
+        @async.with_timeout(options.deadline_ms, () => run(options))
+      } else {
+        run(options)
+      }
     } catch {
       @mscan.InputError(message) => {
         @stdio.stderr.text.write("mscan: \{message}\nUse --help for usage.\n")
         2
+      }
+      @async.TimeoutError => {
+        @stdio.stderr.text.write(
+          "mscan: global deadline exceeded; partial results retained\n",
+        )
+        124
       }
       err => {
         @stdio.stderr.text.write("mscan: \{err}\n")
@@ -66,6 +77,18 @@ async fn run(options : Options) -> Int32 {
     Some(path) => Some(@fs.open(path, mode=WriteOnly, create_mode=CreateNew))
   }
   defer (if file is Some(file) { file.close() })
+  if options.format == "csv" {
+    let header = @mscan.csv_header + "\n"
+    if file is Some(file) {
+      file.text.write(header)
+    }
+    @stdio.stdout.text.write(header)
+  }
+  let discovered : Map[String, Array[Int32]] = Map([])
+  let mut completed = 0L
+  let mut open = 0L
+  let started = @async.now()
+  let mut last_progress = started
   let summary = @mscan.scan(
     plan,
     ports,
@@ -75,10 +98,31 @@ async fn run(options : Options) -> Int32 {
     probe=options.probe,
     probe_timeout_ms=options.probe_timeout_ms,
     max_probe_bytes=options.max_probe_bytes,
+    retries=options.retries,
+    retry_delay_ms=options.retry_delay_ms,
     on_result=result => {
+      completed += 1
+      if result.state == Open {
+        open += 1
+        if options.nmap is Some(_) {
+          match discovered.get(result.address) {
+            Some(ports) => ports.push(result.port)
+            None => discovered[result.address] = [result.port]
+          }
+        }
+      }
+      if options.progress_ms > 0 &&
+        @async.now() - last_progress >= options.progress_ms.to_int64() {
+        @stdio.stderr.text.write(
+          "progress completed=\{completed} open=\{open} elapsed_ms=\{@async.now() - started}\n",
+        )
+        last_progress = @async.now()
+      }
       if options.all || result.state == Open {
         let line = (if options.format == "jsonl" {
             result.to_json().stringify()
+          } else if options.format == "csv" {
+            result.to_csv()
           } else {
             result.to_text()
           }) +
@@ -93,6 +137,24 @@ async fn run(options : Options) -> Int32 {
   @stdio.stderr.text.write(
     "completed=\{summary.completed} open=\{summary.open} closed=\{summary.closed} timed_out=\{summary.timed_out} failed=\{summary.failed}\n",
   )
+  if options.nmap is Some(program) {
+    for address, ports in discovered {
+      // Bound argv size on systems with per-argument length limits.
+      for start = 0; start < ports.length(); start = start + 1000 {
+        ignore(
+          @process.run(
+            program,
+            nmap_args(
+              address,
+              ports[start:Int32::min(start + 1000, ports.length())],
+            ),
+            stdout=Stderr,
+            stderr=Stderr,
+          ),
+        )
+      }
+    }
+  }
   if summary.failed > 0 {
     1
   } else {

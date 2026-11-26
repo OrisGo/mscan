@@ -1,0 +1,28 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+async fn main {
+  // Keep a loopback port closed after reserving it. No external traffic.
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let port = reservation.local_addr().port.to_string()
+  reservation.close()
+  let samples = []
+  for _ in 0..<5 {
+    let started = @async.now()
+    let result = @process.run("_build/native/release/build/cmd/main/main.exe",
+      ["127.0.0.1", "-p", "1-1024", "--concurrency", "128"],
+      stdout=Discard, stderr=Collect)
+    samples.push(Json::number((@async.now() - started).to_double()))
+    assert_true(result.stderr_text().contains("completed=1024"))
+  }
+  let report : Json = { "scenario": "loopback_tcp_1024_ports", "samples_ms": samples,
+    "reserved_closed_port": port, "includes_process_startup": true }
+  println(report.stringify())
+}

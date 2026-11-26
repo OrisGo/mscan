@@ -1,0 +1,20 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/process",
+}
+----
+
+///|
+async fn main {
+  ignore(@process.run("moon", ["check", "--target", "native", "--deny-warn"]))
+  ignore(@process.run("moon", ["test", "--target", "native"]))
+  ignore(@process.run("moon", ["test", "--target", "native", "--release"]))
+  ignore(@process.run("moon", ["build", "--target", "native", "--release"]))
+  ignore(@process.run("moon", ["run", "--target", "native", "tests/cli_smoke.mbtx"]))
+  ignore(@process.run("moon", ["run", "--target", "native", "tests/tls_smoke.mbtx"]))
+  ignore(@process.run("moon", ["info", "--target", "native"]))
+  ignore(@process.run("moon", ["fmt"]))
+  ignore(@process.run("git", ["diff", "--check"]))
+  println("Native verification passed")
+}

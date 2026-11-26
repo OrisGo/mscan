@@ -20,9 +20,9 @@ fscan and RustScan are references for independently implemented behavior.
 
 ## Stage 3 — Scan workflows
 
-- [ ] Retry policy, progress, CSV reports, and global deadline
-- [ ] Optional Nmap integration using explicit process arguments
-- [ ] Native CI and reproducible local performance checks
+- [x] Retry policy, progress, CSV reports, and global deadline
+- [x] Optional Nmap integration using explicit process arguments
+- [x] Native CI configuration and reproducible local performance checks
 
 ## Stage 4 — Detection extensions
 

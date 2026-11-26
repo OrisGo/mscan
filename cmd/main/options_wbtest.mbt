@@ -24,3 +24,13 @@ test "options parse targets and resource controls" {
     }
   }
 }
+
+///|
+test "Nmap uses explicit argument boundaries and IPv6 mode" {
+  assert_eq(nmap_args("127.0.0.1", [80, 443]), [
+    "-sT", "-sV", "-Pn", "-n", "-p", "80,443", "127.0.0.1",
+  ])
+  assert_eq(nmap_args("[::1]", [80]), [
+    "-sT", "-sV", "-Pn", "-n", "-p", "80", "-6", "::1",
+  ])
+}

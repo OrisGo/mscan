@@ -43,6 +43,20 @@ async fn main {
   assert_eq(excluded.exit_code, 0)
   assert_eq(excluded.stdout_text(), "")
   assert_true(excluded.stderr_text().contains("completed=0"))
+  let csv = invoke(["127.0.0.1", "-p", port, "--format", "csv"])
+  assert_true(csv.stdout_text().has_prefix("target,address,port,state,elapsed_ms,attempts,error,service,probe_error\n"))
+  assert_true(csv.stdout_text().contains("\"127.0.0.1\",\"127.0.0.1\","))
+  let deadline = invoke(["127.0.0.1", "-p", "1-100", "--rate", "1", "--deadline", "50", "--all", "--progress", "1"])
+  assert_eq(deadline.exit_code, 124)
+  assert_true(deadline.stderr_text().contains("global deadline exceeded"))
+  let missing_nmap = invoke(["127.0.0.1", "-p", port, "--nmap", "/nonexistent/mscan-nmap"])
+  assert_eq(missing_nmap.exit_code, 1)
+  assert_true(missing_nmap.stdout_text().contains("open"))
+  let nmap = invoke(["127.0.0.1", "-p", port, "--format", "jsonl", "--nmap",
+    "_build/native/release/build/tests/nmap_fixture/nmap_fixture.exe"])
+  assert_eq(nmap.exit_code, 0)
+  assert_true(nmap.stderr_text().contains("nmap-fixture ports=" + port))
+  assert_true(@json.parse(nmap.stdout_text().trim()) is { "state": String("open"), .. })
   @async.with_task_group(group => {
     let child = @process.spawn(group, binary,
       ["127.0.0.1", "-p", "1-65535", "--rate", "1"],

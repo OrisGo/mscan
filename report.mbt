@@ -26,7 +26,36 @@ pub fn ScanResult::to_json(self : ScanResult) -> Json {
       None => Json::null()
     },
     "probe_error": json_string(self.probe_error),
+    "attempts": self.attempts,
   }
+}
+
+///|
+pub let csv_header : String = "target,address,port,state,elapsed_ms,attempts,error,service,probe_error"
+
+///|
+fn csv_field(text : String) -> String {
+  "\"" + text.split("\"").collect().join("\"\"") + "\""
+}
+
+///|
+pub fn ScanResult::to_csv(self : ScanResult) -> String {
+  [
+    csv_field(self.target),
+    csv_field(self.address),
+    self.port.to_string(),
+    self.state.to_string(),
+    self.elapsed_ms.to_string(),
+    self.attempts.to_string(),
+    csv_field(self.error.unwrap_or("")),
+    csv_field(
+      match self.service {
+        Some(info) => info.to_json().stringify()
+        None => ""
+      },
+    ),
+    csv_field(self.probe_error.unwrap_or("")),
+  ].join(",")
 }
 
 ///|

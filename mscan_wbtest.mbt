@@ -17,6 +17,7 @@ test "JSONL state and escaping are stable" {
     error: Some("line\nquote\""),
     service: None,
     probe_error: None,
+    attempts: 1,
   }
   json_inspect(result.to_json(), content={
     "target": "example.com",
@@ -27,5 +28,6 @@ test "JSONL state and escaping are stable" {
     "error": "line\nquote\"",
     "service": null,
     "probe_error": null,
+    "attempts": 1,
   })
 }

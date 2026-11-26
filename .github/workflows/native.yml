@@ -1,0 +1,27 @@
+name: Native verification
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  linux-native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install native prerequisites
+        run: sudo apt-get update && sudo apt-get install -y build-essential libssl-dev openssl
+      - name: Download official MoonBit installer
+        run: curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o /tmp/moon-install.sh
+      - name: Install tested MoonBit release
+        run: bash /tmp/moon-install.sh 0.1.20261126
+      - name: Add MoonBit to PATH
+        run: echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Verify native behavior
+        run: moon run --target native tests/verify.mbtx
+      - name: Verify generated interfaces and formatting
+        run: git diff --exit-code
+      - name: Record local performance samples
+        run: moon run --target native tests/bench.mbtx

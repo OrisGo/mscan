@@ -7,9 +7,11 @@ import {
 }
 
 // Values
+pub let csv_header : String
+
 pub fn parse_ports(String) -> Array[Int32] raise InputError
 
-pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
+pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, retries? : Int32, retry_delay_ms? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
 
 // Errors
 #derive(@debug.Debug)
@@ -48,7 +50,9 @@ pub struct ScanResult {
   error : String?
   service : ServiceInfo?
   probe_error : String?
+  attempts : Int32
 }
+pub fn ScanResult::to_csv(Self) -> String
 pub fn ScanResult::to_json(Self) -> @json.Json
 pub fn ScanResult::to_text(Self) -> String
 

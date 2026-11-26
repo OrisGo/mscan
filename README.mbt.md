@@ -68,6 +68,35 @@ to create a temporary self-signed HTTPS fixture.
 
 ## Validation commands
 
+Run `moon run --target native tests/verify.mbtx` for debug and release tests,
+release build, both CLI fixtures, generated interfaces and formatting.
+The Linux GitHub Actions workflow runs this same verification; remote CI results
+are only available after pushing. Windows/macOS native are not yet verified.
+
+`moon run --target native tests/bench.mbtx` records five 1024-port loopback scan
+timings including process startup, without enforcing hardware-dependent thresholds.
+Build in release mode first and compare samples on the same machine/toolchain.
+
+## Workflow controls
+
+- `--retries N --retry-delay MS`: retries only failed/timed-out TCP connects;
+  closed ports and probe failures are not retried. DNS failures are cached for
+  the scan. Each attempt obeys the shared rate limit. `attempts` is 0 for DNS
+  failures and otherwise counts TCP attempts; elapsed time includes retry waits.
+- `--deadline MS`: global wall-time budget including input/output and Nmap;
+  cancels work and retains written results, returning 124.
+- `--progress MS`: writes completed/open counts and elapsed time to stderr on
+  result completion, at most once per interval. Final summary always appears
+  after a completed scan; stalled scans have no periodic completion updates.
+- `--format csv`: header plus quoted CSV rows, including service evidence as JSON.
+- `--nmap PATH`: invokes the chosen executable after scanning, using `-sT -sV
+  -Pn -n -p PORTS ADDRESS`, with `-6` for IPv6. Output goes to stderr. At most
+  1000 ports are passed per invocation. Only this option retains discovered open
+  endpoints in memory. An integration fixture verifies invocation; a real Nmap
+  installation is not present in the local verification environment.
+
+The CLI exits 1 if a Nmap subprocess fails. No shell interprets target arguments.
+
 ```sh
 moon check --target native --deny-warn
 moon test --target native

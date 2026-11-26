@@ -93,6 +93,7 @@ async fn connect_result(
     error,
     service,
     probe_error,
+    attempts: 1,
   }
 }
 
@@ -110,12 +111,20 @@ pub async fn scan(
   probe~ : ProbeMode = Disabled,
   probe_timeout_ms~ : Int32 = 1500,
   max_probe_bytes~ : Int32 = 16384,
+  retries~ : Int32 = 0,
+  retry_delay_ms~ : Int32 = 100,
   on_result~ : async (ScanResult) -> Unit,
 ) -> ScanSummary {
   guard concurrency > 0 && concurrency <= 65536 else {
     raise InputError("concurrency must be in 1..65536")
   }
   guard timeout_ms > 0 else { raise InputError("timeout must be positive") }
+  guard retries >= 0 &&
+    retries <= 10 &&
+    retry_delay_ms >= 0 &&
+    retry_delay_ms <= 60000 else {
+    raise InputError("retries must be in 0..10; retry delay in 0..60000")
+  }
   guard probe_timeout_ms > 0 &&
     max_probe_bytes > 0 &&
     max_probe_bytes <= 1048576 else {
@@ -182,6 +191,7 @@ pub async fn scan(
                     error: Some(err.to_string()),
                     service: None,
                     probe_error: None,
+                    attempts: 0,
                   }
                   report_lock.acquire()
                   summary.record(result.state)
@@ -197,15 +207,17 @@ pub async fn scan(
           if targets.excludes(ip) {
             continue
           }
-          gate.wait()
-          let result = connect_result(
-            host,
-            @socket.Addr(ip, port.to_uint16()),
-            timeout_ms,
-            probe,
-            probe_timeout_ms,
-            max_probe_bytes,
-          )
+          let result = retry_connection(retries, retry_delay_ms, () => {
+            gate.wait()
+            connect_result(
+              host,
+              @socket.Addr(ip, port.to_uint16()),
+              timeout_ms,
+              probe,
+              probe_timeout_ms,
+              max_probe_bytes,
+            )
+          })
           report_lock.acquire()
           summary.record(result.state)
           defer report_lock.release()
@@ -215,4 +227,20 @@ pub async fn scan(
     }
   })
   summary
+}
+
+///|
+async fn retry_connection(
+  retries : Int32,
+  delay_ms : Int32,
+  attempt : async () -> ScanResult,
+) -> ScanResult {
+  let start = @async.now()
+  for count = 1; ; count = count + 1 {
+    let result = attempt()
+    if count > retries || result.state is (Open | Closed) {
+      return { ..result, attempts: count, elapsed_ms: @async.now() - start, }
+    }
+    @async.sleep(delay_ms)
+  }
 }

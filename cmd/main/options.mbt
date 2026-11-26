@@ -14,6 +14,11 @@ priv struct Options {
   mut probe : @mscan.ProbeMode
   mut probe_timeout_ms : Int32
   mut max_probe_bytes : Int32
+  mut retries : Int32
+  mut retry_delay_ms : Int32
+  mut deadline_ms : Int32
+  mut progress_ms : Int32
+  mut nmap : String?
 }
 
 ///|
@@ -60,6 +65,11 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
     probe: Disabled,
     probe_timeout_ms: 1500,
     max_probe_bytes: 16384,
+    retries: 0,
+    retry_delay_ms: 100,
+    deadline_ms: 0,
+    progress_ms: 0,
+    nmap: None,
   }
   let mut index = 0
   while index < args.length() {
@@ -95,6 +105,11 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       "-t" | "--timeout" =>
         options.timeout_ms = number(value, flag, 1, 2147483647)
       "--rate" => options.rate = number(value, flag, 0, 1000)
+      "--retries" => options.retries = number(value, flag, 0, 10)
+      "--retry-delay" => options.retry_delay_ms = number(value, flag, 0, 60000)
+      "--deadline" => options.deadline_ms = number(value, flag, 1, 2147483647)
+      "--progress" => options.progress_ms = number(value, flag, 1, 2147483647)
+      "--nmap" => options.nmap = Some(value)
       "--probe" =>
         options.probe = match value {
           "auto" => Auto
@@ -111,8 +126,8 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       "--max-probe-bytes" =>
         options.max_probe_bytes = number(value, flag, 1, 1048576)
       "--format" => {
-        guard value == "text" || value == "jsonl" else {
-          raise @mscan.InputError("--format must be text or jsonl")
+        guard value == "text" || value == "jsonl" || value == "csv" else {
+          raise @mscan.InputError("--format must be text, jsonl or csv")
         }
         options.format = value
       }
@@ -140,7 +155,12 @@ let help : String =
   #|      --probe MODE             auto|banner|http|https (default: disabled)
   #|      --probe-timeout MS       Total probe time per connection (default: 1500)
   #|      --max-probe-bytes N       Response cap (default: 16384; max 1048576)
-  #|      --format text|jsonl       Result format (default: text)
+  #|      --retries N              Retry timed-out/failed connections (default 0; max 10)
+  #|      --retry-delay MS         Fixed retry delay (default: 100; max 60000)
+  #|      --deadline MS            Global deadline including Nmap (exit 124)
+  #|      --progress MS            Progress interval on result completion, to stderr
+  #|      --nmap PATH              Run this Nmap executable on discovered open ports
+  #|      --format text|jsonl|csv   Result format (default: text)
   #|  -o, --output PATH            Also write to a new file (existing files refused)
   #|  -h, --help                   Show help
   #|      --version                Show version
