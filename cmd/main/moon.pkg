@@ -1,0 +1,5 @@
+// import {
+//   "OrisGo/mscan" @lib,
+// }
+
+pkgtype(kind: "executable")
