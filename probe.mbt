@@ -51,85 +51,6 @@ fn parse_banner(bytes : BytesView, truncated : Bool) -> ServiceInfo {
 }
 
 ///|
-fn http_info(
-  bytes : BytesView,
-  secure : Bool,
-  truncated : Bool,
-) -> ServiceInfo raise InputError {
-  let text = @utf8.decode_lossy(bytes)
-  let lines = text.split("\r\n").collect()
-  let first = lines[0].split(" ").collect()
-  guard first.length() >= 2 &&
-    (first[0] == "HTTP/1.0" || first[0] == "HTTP/1.1") else {
-    raise InputError("response is not HTTP/1.x")
-  }
-  let status = decimal(first[1], 599)
-  guard status >= 100 else { raise InputError("invalid HTTP status") }
-  let mut server = None
-  let mut location = None
-  for line in lines[1:] {
-    if line.is_empty() {
-      break
-    }
-    if line.split_once(":") is Some((name, value)) {
-      match name.to_owned().to_lower() {
-        "server" => server = Some(value.trim().to_owned())
-        "location" => location = Some(value.trim().to_owned())
-        _ => ()
-      }
-    }
-  }
-  let mut title = None
-  if text.split_once("\r\n\r\n") is Some((_, body)) {
-    let lower = ascii_lower(body)
-    if lower.find("<title>") is Some(start) &&
-      lower.find("</title>") is Some(end) &&
-      end >= start + 7 {
-      let original = body.to_owned()
-      if original[start:start + 7].to_owned().to_lower() == "<title>" {
-        title = Some(original[start + 7:end].trim().to_owned())
-      }
-    }
-  }
-  {
-    ..service(if secure { "https" } else { "http" }),
-    http_status: Some(status),
-    title,
-    server,
-    location,
-    truncated,
-  }
-}
-
-///|
-async fn[R : @io.BinaryReader] read_http(
-  reader : R,
-  max_bytes : Int32,
-  on_data~ : (Bytes) -> Unit,
-) -> Bytes {
-  let buffer = FixedArray::make(max_bytes, b'\x00')
-  let mut used = 0
-  while used < max_bytes {
-    let count = reader.read_into(buffer.mut_view(start=used))
-    if count == 0 {
-      break
-    }
-    used += count
-    on_data(Bytes::from_array(buffer[:used].to_owned()))
-    // Stop after title or a bodyless redirect. Never follow Location automatically.
-    let text = @utf8.decode_lossy(Bytes::from_array(buffer[:used].to_owned()))
-    if text.to_lower().contains("</title>") {
-      break
-    }
-    if text.split_once("\r\n\r\n") is Some((headers, _)) &&
-      headers.to_owned().to_lower().contains("\r\nlocation:") {
-      break
-    }
-  }
-  Bytes::from_array(buffer[:used].to_owned())
-}
-
-///|
 async fn probe_connection(
   socket : @socket.Tcp,
   target : String,
@@ -177,28 +98,69 @@ async fn probe_connection(
           })
           tls.write(request)
           let response = read_http(tls, max_bytes, on_data=bytes => {
-            try http_info(bytes, true, bytes.length() == max_bytes) catch {
-              _ => ()
+            try
+              http_info(
+                bytes,
+                true,
+                bytes.length() == max_bytes,
+                max_decoded_bytes=max_bytes,
+                cancelled=@async.is_being_cancelled,
+              )
+            catch {
+              _ => {
+                let head = http_head(bytes) catch { _ => None }
+                if head is Some(head) {
+                  found = Some({
+                    ..http_evidence(head, true),
+                    certificate_der_base64: certificate,
+                  })
+                }
+              }
             } noraise {
               info =>
                 found = Some({ ..info, certificate_der_base64: certificate, })
             }
           })
           found = Some({
-            ..http_info(response, true, response.length() == max_bytes),
+            ..http_info(
+              response,
+              true,
+              response.length() == max_bytes,
+              max_decoded_bytes=max_bytes,
+              cancelled=@async.is_being_cancelled,
+            ),
             certificate_der_base64: certificate,
           })
         } else {
           socket.write(request)
           let response = read_http(socket, max_bytes, on_data=bytes => {
-            try http_info(bytes, false, bytes.length() == max_bytes) catch {
-              _ => ()
+            try
+              http_info(
+                bytes,
+                false,
+                bytes.length() == max_bytes,
+                max_decoded_bytes=max_bytes,
+                cancelled=@async.is_being_cancelled,
+              )
+            catch {
+              _ => {
+                let head = http_head(bytes) catch { _ => None }
+                if head is Some(head) {
+                  found = Some(http_evidence(head, false))
+                }
+              }
             } noraise {
               info => found = Some(info)
             }
           })
           found = Some(
-            http_info(response, false, response.length() == max_bytes),
+            http_info(
+              response,
+              false,
+              response.length() == max_bytes,
+              max_decoded_bytes=max_bytes,
+              cancelled=@async.is_being_cancelled,
+            ),
           )
         }
       } else {

@@ -56,9 +56,14 @@ selection; actual response evidence determines the reported service.
 `--probe-timeout` bounds each probe (default 1500 ms), and `--max-probe-bytes`
 bounds response collection (default 16 KiB; maximum 1 MiB). Probe failures do
 not change an open port to closed. Partial evidence survives probe timeouts.
-HTTP/1.x identity responses are inspected for status, Server, Location and
-simple `<title>` tags; compressed/chunked body decoding and HTML entity decoding
-are not implemented. Redirects are recorded, never followed. Response caps are
+HTTP/1.x responses support Content-Length, chunked bodies (including extensions
+and trailers), close-delimited bodies, bounded informational responses, gzip and
+zlib-wrapped deflate. Wire bytes and decoded output are independently capped by
+`--max-probe-bytes`. Ambiguous lengths, unsupported encodings and malformed
+framing fail explicitly. Status/Server/Location evidence survives decode errors.
+Title matching accepts case variations and attributes, decodes numeric entities
+and common named entities (amp/lt/gt/quot/apos/nbsp), and preserves unknown names.
+Redirects are recorded, never followed. Response caps are
 reported with `truncated`. Terminal titles have control characters removed.
 
 TLS probes collect the leaf certificate as DER/base64 (up to 64 KiB).

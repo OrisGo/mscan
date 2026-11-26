@@ -7,4 +7,13 @@ import {
   "moonbitlang/core/encoding/utf8",
   "moonbitlang/core/encoding/base64",
   "moonbitlang/core/json",
+  "moonbitlang/core/compress/gzip",
+  "moonbitlang/core/compress/zlib",
 }
+
+options(
+  "allow-experimental-packages": [
+    "moonbitlang/core/compress/gzip",
+    "moonbitlang/core/compress/zlib",
+  ],
+)
