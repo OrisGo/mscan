@@ -17,6 +17,7 @@ async test "retries count attempts and preserve final evidence" {
       service: None,
       probe_error: None,
       attempts: 1,
+      detection: None,
     }
   })
   assert_eq(calls, 3)

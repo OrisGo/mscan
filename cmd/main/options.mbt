@@ -19,6 +19,10 @@ priv struct Options {
   mut deadline_ms : Int32
   mut progress_ms : Int32
   mut nmap : String?
+  mut checks : Bool
+  mut rules : String?
+  mut detector_timeout_ms : Int32
+  mut max_findings : Int32
 }
 
 ///|
@@ -70,11 +74,19 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
     deadline_ms: 0,
     progress_ms: 0,
     nmap: None,
+    checks: false,
+    rules: None,
+    detector_timeout_ms: 100,
+    max_findings: 32,
   }
   let mut index = 0
   while index < args.length() {
     let flag = args[index]
     index += 1
+    if flag == "--checks" {
+      options.checks = true
+      continue
+    }
     if flag == "--all" {
       options.all = true
       continue
@@ -110,6 +122,10 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       "--deadline" => options.deadline_ms = number(value, flag, 1, 2147483647)
       "--progress" => options.progress_ms = number(value, flag, 1, 2147483647)
       "--nmap" => options.nmap = Some(value)
+      "--rules" => options.rules = Some(value)
+      "--detector-timeout" =>
+        options.detector_timeout_ms = number(value, flag, 1, 2147483647)
+      "--max-findings" => options.max_findings = number(value, flag, 1, 1024)
       "--probe" =>
         options.probe = match value {
           "auto" => Auto
@@ -160,6 +176,10 @@ let help : String =
   #|      --deadline MS            Global deadline including Nmap (exit 124)
   #|      --progress MS            Progress interval on result completion, to stderr
   #|      --nmap PATH              Run this Nmap executable on discovered open ports
+  #|      --checks                 Add evidence-based inventory observations
+  #|      --rules PATH             Load schema-v1 JSON fingerprint rules
+  #|      --detector-timeout MS    Time budget per detector (default: 100)
+  #|      --max-findings N         Result cap per endpoint (default: 32; max 1024)
   #|      --format text|jsonl|csv   Result format (default: text)
   #|  -o, --output PATH            Also write to a new file (existing files refused)
   #|  -h, --help                   Show help
@@ -167,4 +187,4 @@ let help : String =
   #|
   #|Hostnames resolve to one IP. CIDRs include network/broadcast addresses.
   #|Summary goes to stderr. Ctrl-C stops workers and closes resources.
-  #|Exit: 0=completed, 1=scan/IO error, 2=invalid arguments, 130=cancelled.
+  #|Exit: 0=completed, 1=scan/IO error, 2=invalid arguments, 124=deadline, 130=cancelled.

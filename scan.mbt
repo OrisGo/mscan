@@ -94,6 +94,7 @@ async fn connect_result(
     service,
     probe_error,
     attempts: 1,
+    detection: None,
   }
 }
 
@@ -192,6 +193,7 @@ pub async fn scan(
                     service: None,
                     probe_error: None,
                     attempts: 0,
+                    detection: None,
                   }
                   report_lock.acquire()
                   summary.record(result.state)

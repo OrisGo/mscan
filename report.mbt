@@ -27,11 +27,15 @@ pub fn ScanResult::to_json(self : ScanResult) -> Json {
     },
     "probe_error": json_string(self.probe_error),
     "attempts": self.attempts,
+    "detection": match self.detection {
+      Some(report) => @json.to_json(report)
+      None => Json::null()
+    },
   }
 }
 
 ///|
-pub let csv_header : String = "target,address,port,state,elapsed_ms,attempts,error,service,probe_error"
+pub let csv_header : String = "target,address,port,state,elapsed_ms,attempts,error,service,probe_error,detection"
 
 ///|
 fn csv_field(text : String) -> String {
@@ -55,6 +59,12 @@ pub fn ScanResult::to_csv(self : ScanResult) -> String {
       },
     ),
     csv_field(self.probe_error.unwrap_or("")),
+    csv_field(
+      match self.detection {
+        Some(report) => @json.to_json(report).stringify()
+        None => ""
+      },
+    ),
   ].join(",")
 }
 
@@ -73,7 +83,25 @@ pub fn ScanResult::to_text(self : ScanResult) -> String {
         None => ""
       })
   }
-  "\{self.address}:\{self.port} \{self.state.to_string()} target=\{self.target} elapsed_ms=\{self.elapsed_ms}\{suffix}"
+  let detections = match self.detection {
+    Some(report) if !report.findings.is_empty() =>
+      " findings=" + report.findings.map(f => terminal_text(f.id)).join(",")
+    _ => ""
+  }
+  let errors = (match self.error {
+      Some(message) => " error=" + terminal_text(message)
+      None => ""
+    }) +
+    (match self.probe_error {
+      Some(message) => " probe_error=" + terminal_text(message)
+      None => ""
+    }) +
+    (match self.detection {
+      Some(report) if !report.errors.is_empty() =>
+        " detector_errors=\{report.errors.length()}"
+      _ => ""
+    })
+  "\{self.address}:\{self.port} \{self.state.to_string()} target=\{self.target} elapsed_ms=\{self.elapsed_ms}\{suffix}\{detections}\{errors}"
 }
 
 ///|

@@ -1,5 +1,5 @@
 ///|
-struct IpRange {
+priv struct IpRange {
   first : Int64
   last : Int64
 }

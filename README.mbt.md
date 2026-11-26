@@ -77,6 +77,20 @@ are only available after pushing. Windows/macOS native are not yet verified.
 timings including process startup, without enforcing hardware-dependent thresholds.
 Build in release mode first and compare samples on the same machine/toolchain.
 
+```sh
+moon check --target native --deny-warn
+moon test --target native
+moon info --target native
+moon fmt
+moon build --target native --release
+moon run --target native tests/cli_smoke.mbtx
+moon run --target native tests/tls_smoke.mbtx
+```
+
+Tests create ephemeral loopback listeners and do not scan external hosts.
+On systems where ccache's compiler directory has no `ar`, place `/usr/bin`
+before the ccache directory in PATH when running MoonBit build commands.
+
 ## Workflow controls
 
 - `--retries N --retry-delay MS`: retries only failed/timed-out TCP connects;
@@ -97,19 +111,36 @@ Build in release mode first and compare samples on the same machine/toolchain.
 
 The CLI exits 1 if a Nmap subprocess fails. No shell interprets target arguments.
 
+## Fingerprints and detectors
+
 ```sh
-moon check --target native --deny-warn
-moon test --target native
-moon info --target native
-moon fmt
-moon build --target native --release
-moon run --target native tests/cli_smoke.mbtx
-moon run --target native tests/tls_smoke.mbtx
+moon run --target native cmd/main -- 127.0.0.1 -p 8080 --probe http --checks --rules fingerprints/example.json --format jsonl
 ```
 
-Tests create ephemeral loopback listeners and do not scan external hosts.
-On systems where ccache's compiler directory has no `ar`, place `/usr/bin`
-before the ccache directory in PATH when running MoonBit build commands.
+`--checks` adds inventory observations (SSH banner, HTTP Server header and TLS
+certificate collection). `--rules` loads schema-v1 substring fingerprints, e.g.:
+
+```json
+{"version":1,"rules":[{"id":"nginx","name":"nginx server","field":"server","contains":"nginx"}]}
+```
+
+Fields: `protocol`, `banner`, `server`, `title`, `location`, `http_status`.
+Matching is ASCII case insensitive. Files are capped at 1 MiB, rule counts at
+256, and names/match strings at 256 characters; duplicate IDs/JSON keys and
+unknown schema versions are rejected. Evidence in rule findings is capped at
+1024 UTF-16 units. Findings identify observed products/services, not confirmed
+vulnerabilities. When detectors are enabled without `--probe`, auto probing is
+selected; explicit probe modes remain available for arbitrary ports.
+
+Library extensions implement the public `Detector` trait and use `detect` on a
+`ScanResult`. Each detector has a cooperative time budget (`--detector-timeout`,
+default 100 ms); endpoint findings have a result cap (`--max-findings`, default
+32). Failures/timeouts are collected in `detection.errors`. Detectors inspect
+existing evidence and issue zero additional requests. Statically linked custom
+detectors are trusted code and must honor this contract and yield to cancellation;
+this is not a sandbox for arbitrary native code. Built-in detectors obey it.
+
+Active vulnerability/authentication checks are not implemented in this baseline.
 
 ## Library example
 

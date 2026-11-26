@@ -6,6 +6,7 @@ import {
   "moonbitlang/core/async/signal",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",
+  "moonbitlang/core/encoding/utf8",
 }
 
 pkgtype(kind: "executable")

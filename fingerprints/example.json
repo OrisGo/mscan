@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "rules": [
+    {"id": "nginx.server", "name": "nginx HTTP server", "field": "server", "contains": "nginx"},
+    {"id": "openssh.banner", "name": "OpenSSH banner", "field": "banner", "contains": "OpenSSH"}
+  ]
+}

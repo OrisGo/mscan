@@ -9,6 +9,8 @@ import {
 // Values
 pub let csv_header : String
 
+pub async fn detect(ScanResult, ArrayView[&Detector], timeout_ms? : Int32, max_findings? : Int32) -> DetectionReport
+
 pub fn parse_ports(String) -> Array[Int32] raise InputError
 
 pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, retries? : Int32, retry_delay_ms? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
@@ -20,7 +22,25 @@ pub(all) suberror InputError {
 }
 
 // Types and methods
-type IpRange
+#derive(@debug.Debug, @json.ToJson)
+pub struct DetectionReport {
+  findings : Array[Finding]
+  errors : Array[String]
+  truncated : Bool
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub(all) struct Finding {
+  id : String
+  name : String
+  evidence : String
+}
+
+pub struct InventoryDetector {
+  // private fields
+}
+pub fn InventoryDetector::new() -> Self
+pub impl Detector for InventoryDetector
 
 #derive(Eq, @debug.Debug)
 pub(all) enum PortState {
@@ -40,6 +60,12 @@ pub(all) enum ProbeMode {
   Https
 }
 
+pub struct RuleSet {
+  // private fields
+}
+pub fn RuleSet::parse(String) -> Self raise InputError
+pub impl Detector for RuleSet
+
 #derive(@debug.Debug)
 pub struct ScanResult {
   target : String
@@ -51,10 +77,12 @@ pub struct ScanResult {
   service : ServiceInfo?
   probe_error : String?
   attempts : Int32
+  detection : DetectionReport?
 }
 pub fn ScanResult::to_csv(Self) -> String
 pub fn ScanResult::to_json(Self) -> @json.Json
 pub fn ScanResult::to_text(Self) -> String
+pub fn ScanResult::with_detection(Self, DetectionReport) -> Self
 
 #derive(@debug.Debug)
 pub struct ScanSummary {
@@ -88,3 +116,7 @@ pub fn TargetPlan::parse(ArrayView[String], exclude? : ArrayView[String]) -> Sel
 // Type aliases
 
 // Traits
+pub(open) trait Detector {
+  fn id(Self) -> String
+  async fn inspect(Self, ScanResult) -> Array[Finding]
+}

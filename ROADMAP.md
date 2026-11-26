@@ -26,9 +26,13 @@ fscan and RustScan are references for independently implemented behavior.
 
 ## Stage 4 — Detection extensions
 
-- [ ] Versioned fingerprint rules and explicit plugin interfaces
-- [ ] Per-plugin request, response-size, and time budgets
-- [ ] Add individual checks with local fixtures and documented evidence
+- [x] Versioned fingerprint rules and explicit plugin interfaces
+- [x] Passive detector budgets: zero new requests, bounded evidence/findings, cooperative deadline
+- [x] Inventory checks with local fixtures and documented evidence
+
+Stage 4 establishes evidence-based fingerprints and passive inventory checks.
+Active vulnerability checks, authentication testing and exploit modules are future
+work, each requiring its own explicit scope, fixtures and review.
 
 ## Engineering constraints
 

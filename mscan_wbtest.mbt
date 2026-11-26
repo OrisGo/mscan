@@ -1,7 +1,9 @@
 ///|
 async test "timeouts and resource failures never become closed ports" {
-  @async.with_timeout(1, () => @async.sleep(10000)) catch {
+  try @async.with_timeout(1, () => @async.sleep(10000)) catch {
     err => assert_eq(classify(err), TimedOut)
+  } noraise {
+    _ => fail("expected timeout")
   }
   assert_eq(classify(Failure("resource failure")), Failed)
 }
@@ -18,6 +20,7 @@ test "JSONL state and escaping are stable" {
     service: None,
     probe_error: None,
     attempts: 1,
+    detection: None,
   }
   json_inspect(result.to_json(), content={
     "target": "example.com",
@@ -29,5 +32,6 @@ test "JSONL state and escaping are stable" {
     "service": null,
     "probe_error": null,
     "attempts": 1,
+    "detection": null,
   })
 }

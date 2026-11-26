@@ -21,6 +21,9 @@ async test "SSH banner identification uses evidence on a random port" {
   })
   assert_true(records[0].service is Some({ protocol: "ssh", .. }))
   assert_true(records[0].probe_error is None)
+  let report = @mscan.detect(records[0], [@mscan.InventoryDetector::new()])
+  assert_eq(report.findings.length(), 1)
+  assert_eq(report.findings[0].id, "ssh.banner")
 }
 
 ///|
@@ -108,4 +111,34 @@ async test "silent open port remains open when probing times out" {
     assert_eq(summary.open, 1)
     group.return_immediately()
   })
+}
+
+///|
+async test "cancelling a blocked probe closes its TCP socket" {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let mut peer_closed = false
+  @async.with_timeout(2000, () => {
+    @async.with_task_group(group => {
+      group.spawn_bg(() => {
+        let client = server.accept()
+        defer client.close()
+        assert_true(client.read() is None)
+        peer_closed = true
+      })
+      let cancelled = @async.with_timeout_opt(30, () => {
+        @mscan.scan(
+          @mscan.TargetPlan::parse(["127.0.0.1"]),
+          [server.local_addr().port.to_int()],
+          probe=Banner,
+          probe_timeout_ms=10000,
+          on_result=_ => {
+            fail("cancelled probe must not emit a completed result")
+          },
+        )
+      })
+      assert_true(cancelled is None)
+    })
+  })
+  assert_true(peer_closed)
 }

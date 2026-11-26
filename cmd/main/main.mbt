@@ -72,6 +72,13 @@ async fn run(options : Options) -> Int32 {
   guard !ports.is_empty() else {
     raise @mscan.InputError("all ports are excluded")
   }
+  let detectors : Array[&@mscan.Detector] = []
+  if options.checks {
+    detectors.push(@mscan.InventoryDetector::new())
+  }
+  if options.rules is Some(path) {
+    detectors.push(@mscan.RuleSet::parse(read_rules(path)))
+  }
   let file = match options.output {
     None => None
     Some(path) => Some(@fs.open(path, mode=WriteOnly, create_mode=CreateNew))
@@ -95,12 +102,28 @@ async fn run(options : Options) -> Int32 {
     concurrency=options.concurrency,
     timeout_ms=options.timeout_ms,
     rate=options.rate,
-    probe=options.probe,
+    probe=if !detectors.is_empty() && options.probe == Disabled {
+      Auto
+    } else {
+      options.probe
+    },
     probe_timeout_ms=options.probe_timeout_ms,
     max_probe_bytes=options.max_probe_bytes,
     retries=options.retries,
     retry_delay_ms=options.retry_delay_ms,
     on_result=result => {
+      let result = if result.state == Open && !detectors.is_empty() {
+        result.with_detection(
+          @mscan.detect(
+            result,
+            detectors,
+            timeout_ms=options.detector_timeout_ms,
+            max_findings=options.max_findings,
+          ),
+        )
+      } else {
+        result
+      }
       completed += 1
       if result.state == Open {
         open += 1
@@ -159,5 +182,26 @@ async fn run(options : Options) -> Int32 {
     1
   } else {
     0
+  }
+}
+
+///|
+async fn read_rules(path : String) -> String {
+  let file = @fs.open(path, mode=ReadOnly)
+  defer file.close()
+  let buffer = FixedArray::make(1048577, b'\x00')
+  let mut used = 0
+  while used < buffer.length() {
+    let count = file.read_into(buffer.mut_view(start=used))
+    if count == 0 {
+      break
+    }
+    used += count
+  }
+  guard used <= 1048576 else {
+    raise @mscan.InputError("rule file exceeds 1 MiB")
+  }
+  @utf8.decode(Bytes::from_array(buffer[:used].to_owned())) catch {
+    _ => raise @mscan.InputError("rule file must be UTF-8")
   }
 }

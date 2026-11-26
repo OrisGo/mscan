@@ -44,7 +44,7 @@ async fn main {
   assert_eq(excluded.stdout_text(), "")
   assert_true(excluded.stderr_text().contains("completed=0"))
   let csv = invoke(["127.0.0.1", "-p", port, "--format", "csv"])
-  assert_true(csv.stdout_text().has_prefix("target,address,port,state,elapsed_ms,attempts,error,service,probe_error\n"))
+  assert_true(csv.stdout_text().has_prefix("target,address,port,state,elapsed_ms,attempts,error,service,probe_error,detection\n"))
   assert_true(csv.stdout_text().contains("\"127.0.0.1\",\"127.0.0.1\","))
   let deadline = invoke(["127.0.0.1", "-p", "1-100", "--rate", "1", "--deadline", "50", "--all", "--progress", "1"])
   assert_eq(deadline.exit_code, 124)
@@ -57,6 +57,24 @@ async fn main {
   assert_eq(nmap.exit_code, 0)
   assert_true(nmap.stderr_text().contains("nmap-fixture ports=" + port))
   assert_true(@json.parse(nmap.stdout_text().trim()) is { "state": String("open"), .. })
+  let rules_path = directory + "/rules.json"
+  @fs.write_text(rules_path,
+    "{\"version\":1,\"rules\":[{\"id\":\"fixture.server\",\"name\":\"fixture HTTP\",\"field\":\"server\",\"contains\":\"fixture\"}]}")
+  let web = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer web.close()
+  @async.with_task_group(group => {
+    group.spawn_bg(() => {
+      let client = web.accept()
+      defer client.close()
+      ignore(client.read())
+      client.write(b"HTTP/1.0 200 OK\r\nServer: fixture\r\n\r\n<title>fixture</title>")
+    })
+    let result = invoke(["127.0.0.1", "-p", web.local_addr().port.to_string(),
+      "--probe", "http", "--checks", "--rules", rules_path, "--format", "jsonl"])
+    assert_eq(result.exit_code, 0)
+    assert_true(@json.parse(result.stdout_text().trim()) is { "detection": {
+      "findings": Array(findings), "errors": Array([]), .. }, .. } && findings.length() == 2)
+  })
   @async.with_task_group(group => {
     let child = @process.spawn(group, binary,
       ["127.0.0.1", "-p", "1-65535", "--rate", "1"],

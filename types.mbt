@@ -25,6 +25,7 @@ pub struct ScanResult {
   service : ServiceInfo?
   probe_error : String?
   attempts : Int32
+  detection : DetectionReport?
 }
 
 ///|
