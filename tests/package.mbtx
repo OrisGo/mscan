@@ -1,0 +1,56 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+}
+----
+
+///|
+async fn main {
+  let platform = if @async.platform is Linux { "linux" } else if @async.platform is MacOS { "macos" } else { "windows" }
+  let arch = match @env.get_env_var("RUNNER_ARCH") {
+    Some(arch) => arch
+    None => if @async.platform is Windows { @env.get_env_var("PROCESSOR_ARCHITECTURE").unwrap_or("unknown") }
+      else { @process.run("uname", ["-m"], stdout=Collect).stdout_text().trim().to_owned() }
+  }
+  let source = "_build/native/release/build/cmd/main/main.exe"
+  let version = @process.run(source, ["--version"], stdout=Collect).stdout_text().trim().to_owned()
+  let toolchain = @process.run("moon", ["version"], stdout=Collect).stdout_text().trim().to_owned()
+  let revision = @process.run("git", ["rev-parse", "HEAD"], stdout=Collect).stdout_text().trim().to_owned()
+  let dirty = !@process.run("git", ["status", "--porcelain"], stdout=Collect).stdout_text().is_empty()
+  let staging = @fs.tmpdir(prefix="mscan-package-")
+  defer @fs.remove(staging, recursive=true)
+  let executable = if @async.platform is Windows { "mscan.exe" } else { "mscan" }
+  @fs.write_binary(staging + "/" + executable, @fs.read_binary(source), permission=0o755)
+  for name in ["LICENSE", "README.mbt.md", "THIRD_PARTY_NOTICES.md"] {
+    @fs.write_binary(staging + "/" + name, @fs.read_binary(name))
+  }
+  let user_directory = @env.get_env_var(if @async.platform is Windows { "USERPROFILE" } else { "HOME" })
+    .unwrap_or("")
+  let moon_root = @env.get_env_var("MOON_HOME").unwrap_or(user_directory + "/.moon")
+  @fs.write_binary(staging + "/MOONBIT_CORE_NOTICE", @fs.read_binary(moon_root + "/lib/core/NOTICE"))
+  @fs.write_binary(staging + "/MOONBIT_CORE_LICENSE", @fs.read_binary(moon_root + "/lib/core/LICENSE"))
+  @fs.write_binary(staging + "/MOONBIT_CORE_MODULE", @fs.read_binary(moon_root + "/lib/core/moon.mod"))
+  let manifest : Json = { "schema_version": 1, "version": version, "platform": platform, "architecture": arch,
+    "revision": revision, "dirty_worktree": dirty, "toolchain": toolchain,
+    "dependencies": ["OpenSSL 3+ CLI for certificate metadata; Linux/macOS TLS libraries", "Nmap optional and not bundled"] }
+  @fs.write_text(staging + "/manifest.json", manifest.stringify(indent=2) + "\n")
+  @fs.mkdir("dist", allow_existing=true)
+  let release_version = version.split(" ").last().unwrap()
+  let filename = "mscan-\{release_version}-\{platform}-\{arch}.tar.gz"
+  let archive = "dist/" + filename
+  ignore(@process.run("tar", ["-czf", archive, "-C", staging, "."]))
+  let digest = @process.run("openssl", ["dgst", "-sha256", archive], stdout=Collect).stdout_text()
+    .split("=").last().unwrap().trim().to_owned()
+  guard digest.length() == 64 else { raise Failure("invalid archive SHA-256") }
+  @fs.write_text(archive + ".sha256", "\{digest}  \{filename}\n")
+  let unpacked = @fs.tmpdir(prefix="mscan-package-check-")
+  defer @fs.remove(unpacked, recursive=true)
+  ignore(@process.run("tar", ["-xzf", archive, "-C", unpacked]))
+  assert_eq(@process.run(unpacked + "/" + executable, ["--version"], stdout=Collect).stdout_text().trim().to_owned(), version)
+  assert_eq(@fs.read_binary(unpacked + "/MOONBIT_CORE_NOTICE"), @fs.read_binary(moon_root + "/lib/core/NOTICE"))
+  assert_true(@fs.exists(unpacked + "/MOONBIT_CORE_MODULE"))
+  println("Packaged " + archive)
+}

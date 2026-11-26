@@ -89,8 +89,11 @@ and preservation of DER when the helper is unavailable.
 
 Run `moon run --target native tests/verify.mbtx` for debug and release tests,
 release build, both CLI fixtures, generated interfaces and formatting.
-The Linux GitHub Actions workflow runs this same verification; remote CI results
-are only available after pushing. Windows/macOS native are not yet verified.
+The GitHub Actions matrix is configured for Linux/macOS/Windows and runs this
+same verification, plus release packaging. Remote CI results are only available
+after pushing; Windows/macOS native are not yet locally verified. POSIX SIGINT
+audit smoke is automated; Windows console-control smoke still needs a dedicated
+console harness. Timer cancellation and cleanup tests run on every platform.
 
 `moon run --target native tests/bench.mbtx` records five 1024-port loopback scan
 timings including process startup, without enforcing hardware-dependent thresholds.
@@ -125,8 +128,9 @@ before the ccache directory in PATH when running MoonBit build commands.
 - `--nmap PATH`: invokes the chosen executable after scanning, using `-sT -sV
   -Pn -n -p PORTS ADDRESS`, with `-6` for IPv6. Output goes to stderr. At most
   1000 ports are passed per invocation. Only this option retains discovered open
-  endpoints in memory. An integration fixture verifies invocation; a real Nmap
-  installation is not present in the local verification environment.
+  endpoints in memory. Both an argument fixture and real Nmap 7.993 were tested
+  against ephemeral loopback services on Linux. Nmap is not bundled. The CI
+  config also runs the real integration on macOS; Windows Nmap remains unverified.
 
 The CLI exits 1 if a Nmap subprocess fails. No shell interprets target arguments.
 
@@ -214,6 +218,27 @@ retention, and network egress enforcement outside the scanner process.
 Future detection modules should remain non-destructive, explicitly enabled,
 scoped and budgeted. Automatic exploitation, password guessing and concealment
 are outside the current project's feature scope.
+
+## Native resource checks and release artifacts
+
+`moon run --target native --release tests/stress` repeats connections and blocked
+probe cancellations (500 rounds by default). Set `MSCAN_STRESS_ROUNDS` up to
+100000 for a longer run. It waits for peer EOF on every accepted connection;
+Linux additionally compares `/proc/self/fd` counts after IO warmup. Other platforms
+exercise cleanup without claiming a descriptor-counter measurement.
+
+`moon run --target native tests/nmap_smoke.mbtx` requires a real Nmap installation
+and touches only a temporary loopback fixture. `MSCAN_NMAP` can select its
+executable. `NMAPDIR` may select separately installed Nmap data files.
+
+After native release build and verification, run
+`moon run --target native tests/package.mbtx`. Archives in `dist/` include the
+CLI, README, license/third-party notices, exact installed core NOTICE/LICENSE/
+module metadata, and a manifest with revision, dirty status and toolchain.
+An adjacent SHA-256 file covers the archive. OpenSSL and Nmap are not bundled.
+Artifacts target the build machine's ABI and are not claimed to be static
+binaries. GitHub Actions uploads per-platform archives as workflow artifacts;
+it does not publish a GitHub release or push branches.
 
 ## Library example
 

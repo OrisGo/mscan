@@ -1,0 +1,31 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/env",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+async fn main {
+  let nmap = @env.get_env_var("MSCAN_NMAP").unwrap_or("nmap")
+  let version = @process.run(nmap, ["--version"], stdout=Collect, stderr=Collect)
+  assert_true(version.stdout_text().contains("Nmap version"))
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  @async.with_timeout(30000, () => @async.with_task_group(group => {
+    group.spawn_bg(() => server.run_forever(client => {
+      client.write(b"HTTP/1.0 200 OK\r\nServer: mscan-fixture\r\nContent-Length: 0\r\n\r\n")
+    }, allow_failure=true))
+    let result = @process.run("_build/native/release/build/cmd/main/main.exe",
+      ["127.0.0.1", "-p", server.local_addr().port.to_string(), "--nmap", nmap,
+        "--format", "jsonl", "--deadline", "20000"], stdout=Collect, stderr=Collect)
+    assert_true(@json.parse(result.stdout_text()) is { "state": String("open"), .. })
+    assert_true(result.stderr_text().contains("Nmap done:"))
+    assert_true(result.stderr_text().contains(server.local_addr().port.to_string() + "/tcp"))
+    group.return_immediately()
+  }))
+  println("Real Nmap loopback integration passed: " + version.stdout_text().split("\n").next().unwrap().to_owned())
+}

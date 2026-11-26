@@ -6,22 +6,70 @@ permissions:
   contents: read
 
 jobs:
-  linux-native:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  native:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Install native prerequisites
-        run: sudo apt-get update && sudo apt-get install -y build-essential libssl-dev openssl
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y build-essential libssl-dev openssl nmap
+      - name: Install macOS prerequisites
+        if: runner.os == 'macOS'
+        run: brew install openssl@3 nmap
+      - name: Add macOS OpenSSL paths
+        if: runner.os == 'macOS'
+        run: |
+          echo '/opt/homebrew/opt/openssl@3/bin' >> "$GITHUB_PATH"
+          echo '/usr/local/opt/openssl@3/bin' >> "$GITHUB_PATH"
+          echo 'DYLD_LIBRARY_PATH=/opt/homebrew/opt/openssl@3/lib:/usr/local/opt/openssl@3/lib' >> "$GITHUB_ENV"
+      - name: Install Windows OpenSSL
+        if: runner.os == 'Windows'
+        run: choco install openssl -y --no-progress
+      - name: Add Windows OpenSSL path
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: '"C:\Program Files\OpenSSL-Win64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append'
       - name: Download official MoonBit installer
+        if: runner.os != 'Windows'
         run: curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o /tmp/moon-install.sh
       - name: Install tested MoonBit release
+        if: runner.os != 'Windows'
         run: bash /tmp/moon-install.sh 0.1.20261126
       - name: Add MoonBit to PATH
+        if: runner.os != 'Windows'
         run: echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+      - name: Install tested MoonBit on Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          MOONBIT_INSTALL_VERSION: 0.1.20261126
+        run: |
+          Invoke-WebRequest https://cli.moonbitlang.com/install/powershell.ps1 -OutFile "$env:RUNNER_TEMP\moon-install.ps1"
+          & "$env:RUNNER_TEMP\moon-install.ps1"
+          "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Record tool versions
+        run: moon version --all
       - name: Verify native behavior
+        env:
+          MSCAN_STRESS_ROUNDS: '10000'
         run: moon run --target native tests/verify.mbtx
+      - name: Verify real Nmap loopback integration
+        if: runner.os != 'Windows'
+        run: moon run --target native tests/nmap_smoke.mbtx
       - name: Verify generated interfaces and formatting
         run: git diff --exit-code
       - name: Record local performance samples
         run: moon run --target native tests/bench.mbtx
+      - name: Build release archive and checksum
+        run: moon run --target native tests/package.mbtx
+      - name: Upload native archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: mscan-native-${{ runner.os }}-${{ runner.arch }}
+          path: dist/*
+          if-no-files-found: error

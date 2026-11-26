@@ -83,6 +83,12 @@ async fn main {
   assert_eq(nmap.exit_code, 0)
   assert_true(nmap.stderr_text().contains("nmap-fixture ports=" + port))
   assert_true(@json.parse(nmap.stdout_text().trim()) is { "state": String("open"), .. })
+  let hanging = @async.with_timeout(3000, () => @process.run(binary,
+    ["127.0.0.1", "-p", port, "--deadline", "500", "--nmap",
+      "_build/native/release/build/tests/nmap_fixture/nmap_fixture.exe"],
+    extra_env={ "MSCAN_TEST_NMAP_HANG": "1" }, stdout=Collect, stderr=Collect, accepted_exit_code=_ => true))
+  assert_eq(hanging.exit_code, 124)
+  assert_true(hanging.stderr_text().contains("nmap-fixture ports="))
   let rules_path = directory + "/rules.json"
   @fs.write_text(rules_path,
     "{\"version\":1,\"rules\":[{\"id\":\"fixture.server\",\"name\":\"fixture HTTP\",\"field\":\"server\",\"contains\":\"fixture\"}]}")
@@ -101,16 +107,19 @@ async fn main {
     assert_true(@json.parse(result.stdout_text().trim()) is { "detection": {
       "findings": Array(findings), "errors": Array([]), .. }, .. } && findings.length() == 2)
   })
-  @async.with_task_group(group => {
+  if @async.platform is Windows {
+    println("Console-signal smoke pending Windows console harness; deadline cancellation is tested")
+  } else { @async.with_task_group(group => {
     let cancel_audit = directory + "/cancel.jsonl"
     let child = @process.spawn(group, binary,
       ["127.0.0.1", "-p", "1-65535", "--rate", "1", "--audit", cancel_audit],
-      stdout=Discard, stderr=Discard, accepted_exit_code=_ => true)
+      stdout=Discard, stderr=Discard, accepted_exit_code=_ => true,
+      cancel_handler=@process.graceful_cancel(timeout=1000))
     @async.sleep(100)
-    ignore(@process.run("/usr/bin/kill", ["-INT", child.pid.to_string()]))
+    ignore(@process.run("kill", ["-INT", child.pid.to_string()]))
     assert_eq(@async.with_timeout(2000, () => child.wait()), 130)
     assert_true(@json.parse(@fs.read_lines(cancel_audit).last().unwrap()) is {
       "event": String("finished"), "data": { "reason": String("cancelled"), .. }, .. })
-  })
+  }) }
   println("CLI smoke passed (input, JSONL, output safety, exclusions, SIGINT)")
 }

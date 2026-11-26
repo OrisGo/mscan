@@ -1,6 +1,12 @@
 ///|
 fn init {
-  @signal.set_global_cancellation_signals([SIGINT, SIGTERM])
+  @signal.set_global_cancellation_signals(
+    if @async.platform is Windows {
+      [SIGINT, SIGBREAK]
+    } else {
+      [SIGINT, SIGTERM]
+    },
+  )
 }
 
 ///|
@@ -222,6 +228,7 @@ async fn run(options : Options, audit : Audit) -> Int32 {
             ),
             stdout=Stderr,
             stderr=Stderr,
+            cancel_handler=@process.hard_cancel(),
           ),
         )
       }

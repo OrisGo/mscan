@@ -13,6 +13,7 @@ async fn main {
   ignore(@process.run("moon", ["build", "--target", "native", "--release"]))
   ignore(@process.run("moon", ["run", "--target", "native", "tests/cli_smoke.mbtx"]))
   ignore(@process.run("moon", ["run", "--target", "native", "tests/tls_smoke.mbtx"]))
+  ignore(@process.run("moon", ["run", "--target", "native", "--release", "tests/stress"]))
   ignore(@process.run("moon", ["info", "--target", "native"]))
   ignore(@process.run("moon", ["fmt"]))
   ignore(@process.run("git", ["diff", "--check"]))

@@ -1,6 +1,6 @@
 ///|
 // Test-only executable: confirms argument boundaries and stdout redirection.
-fn main {
+async fn main {
   let args = @env.args()
   if args.length() != 15 ||
     args[1] != "-sT" ||
@@ -14,9 +14,12 @@ fn main {
     args[9] != "--max-retries" ||
     args[10] != "0" ||
     args[11] != "--host-timeout" ||
-    args[12] != "60000ms" ||
+    !args[12].has_suffix("ms") ||
     args[13] != "--version-light" {
     @env.exit(3)
   }
-  println("nmap-fixture ports=\{args[6]}")
+  @stdio.stdout.text.write("nmap-fixture ports=\{args[6]}\n")
+  if @env.get_env_var("MSCAN_TEST_NMAP_HANG") is Some("1") {
+    @async.sleep(10000)
+  }
 }
