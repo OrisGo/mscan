@@ -5,6 +5,10 @@ on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 
+# Installer archive channels are distinct from `moon version` build identifiers.
+env:
+  MOONBIT_INSTALL_VERSION: latest
+
 jobs:
   native:
     strategy:
@@ -33,27 +37,29 @@ jobs:
       - name: Add Windows OpenSSL path
         if: runner.os == 'Windows'
         shell: pwsh
-        run: '"C:\Program Files\OpenSSL-Win64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append'
+        run: |
+          "C:\Program Files\OpenSSL\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "C:\Program Files\OpenSSL-Win64\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Download official MoonBit installer
         if: runner.os != 'Windows'
         run: curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o /tmp/moon-install.sh
-      - name: Install tested MoonBit release
+      - name: Install MoonBit official channel
         if: runner.os != 'Windows'
-        run: bash /tmp/moon-install.sh 0.1.20261126
+        run: bash /tmp/moon-install.sh "$MOONBIT_INSTALL_VERSION"
       - name: Add MoonBit to PATH
         if: runner.os != 'Windows'
         run: echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Install tested MoonBit on Windows
+      - name: Install MoonBit official channel on Windows
         if: runner.os == 'Windows'
         shell: pwsh
-        env:
-          MOONBIT_INSTALL_VERSION: 0.1.20261126
         run: |
           Invoke-WebRequest https://cli.moonbitlang.com/install/powershell.ps1 -OutFile "$env:RUNNER_TEMP\moon-install.ps1"
           & "$env:RUNNER_TEMP\moon-install.ps1"
           "$env:USERPROFILE\.moon\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
       - name: Record tool versions
-        run: moon version --all
+        run: |
+          moon version --all
+          openssl version
       - name: Verify native behavior
         env:
           MSCAN_STRESS_ROUNDS: '10000'

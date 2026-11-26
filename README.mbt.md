@@ -10,6 +10,12 @@ Tested with MoonBit `0.1.20261126 (ccd306a)` on Linux. Uses the bundled
 `moonbitlang/core/async` APIs; no external Mooncakes dependencies. Async APIs are
 evolving, so use this toolchain or verify compatibility with a newer one.
 
+CI installs the official `latest` archive channel and records actual tool
+versions. The local `moon version` build identifier is not used as a download
+archive tag: `0.1.20261126` returned HTTP 403 on all three runners. Historical
+local validation does not pin a remotely available SDK archive. New channel
+compatibility is established by the native check/test/build steps in each run.
+
 ```sh
 moon run --target native cmd/main -- --help
 moon run --target native cmd/main -- 127.0.0.1 -p 1-1024 --all --format jsonl
