@@ -11,6 +11,9 @@ priv struct Options {
   mut format : String
   mut output : String?
   mut all : Bool
+  mut probe : @mscan.ProbeMode
+  mut probe_timeout_ms : Int32
+  mut max_probe_bytes : Int32
 }
 
 ///|
@@ -54,6 +57,9 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
     format: "text",
     output: None,
     all: false,
+    probe: Disabled,
+    probe_timeout_ms: 1500,
+    max_probe_bytes: 16384,
   }
   let mut index = 0
   while index < args.length() {
@@ -89,6 +95,21 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       "-t" | "--timeout" =>
         options.timeout_ms = number(value, flag, 1, 2147483647)
       "--rate" => options.rate = number(value, flag, 0, 1000)
+      "--probe" =>
+        options.probe = match value {
+          "auto" => Auto
+          "banner" => Banner
+          "http" => Http
+          "https" => Https
+          _ =>
+            raise @mscan.InputError(
+              "--probe must be auto, banner, http or https",
+            )
+        }
+      "--probe-timeout" =>
+        options.probe_timeout_ms = number(value, flag, 1, 2147483647)
+      "--max-probe-bytes" =>
+        options.max_probe_bytes = number(value, flag, 1, 1048576)
       "--format" => {
         guard value == "text" || value == "jsonl" else {
           raise @mscan.InputError("--format must be text or jsonl")
@@ -116,6 +137,9 @@ let help : String =
   #|  -t, --timeout MS             Connect/DNS timeout (default: 1000)
   #|      --rate N                 Connection starts/sec (0=unlimited; max 1000)
   #|      --all                    Emit all states (default: open ports only)
+  #|      --probe MODE             auto|banner|http|https (default: disabled)
+  #|      --probe-timeout MS       Total probe time per connection (default: 1500)
+  #|      --max-probe-bytes N       Response cap (default: 16384; max 1048576)
   #|      --format text|jsonl       Result format (default: text)
   #|  -o, --output PATH            Also write to a new file (existing files refused)
   #|  -h, --help                   Show help

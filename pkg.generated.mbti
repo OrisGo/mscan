@@ -9,7 +9,7 @@ import {
 // Values
 pub fn parse_ports(String) -> Array[Int32] raise InputError
 
-pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
+pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
 
 // Errors
 #derive(@debug.Debug)
@@ -29,6 +29,15 @@ pub(all) enum PortState {
 }
 pub fn PortState::to_string(Self) -> String
 
+#derive(Eq, @debug.Debug)
+pub(all) enum ProbeMode {
+  Disabled
+  Auto
+  Banner
+  Http
+  Https
+}
+
 #derive(@debug.Debug)
 pub struct ScanResult {
   target : String
@@ -37,6 +46,8 @@ pub struct ScanResult {
   state : PortState
   elapsed_ms : Int64
   error : String?
+  service : ServiceInfo?
+  probe_error : String?
 }
 pub fn ScanResult::to_json(Self) -> @json.Json
 pub fn ScanResult::to_text(Self) -> String
@@ -50,6 +61,19 @@ pub struct ScanSummary {
   mut failed : Int64
 }
 pub fn ScanSummary::new() -> Self
+
+#derive(@debug.Debug)
+pub struct ServiceInfo {
+  protocol : String
+  banner : String?
+  http_status : Int32?
+  title : String?
+  server : String?
+  location : String?
+  certificate_der_base64 : String?
+  truncated : Bool
+}
+pub fn ServiceInfo::to_json(Self) -> @json.Json
 
 pub struct TargetPlan {
   // private fields

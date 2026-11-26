@@ -39,12 +39,34 @@ includes `closed`, `timed_out`, and `failed`. Summary is written to stderr.
   1 scan/IO error, 2 invalid arguments. Closed/timed-out ports alone return 0.
 
 JSONL records contain `target`, `address`, `port`, `state`, `elapsed_ms`, and
-`error` (a string or null). Result order follows completion, not target order.
+`error` (a string or null), plus optional `service` and `probe_error` fields.
+Result order follows completion, not target order.
 Target file entries are stored in memory, but CIDRs and host × port jobs are not
 expanded into arrays. Numeric targets reached through multiple DNS names can be
 scanned more than once.
 
-## Validation
+## Service discovery
+
+Use `--probe banner|http|https|auto` to inspect open connections. Auto selects
+HTTPS on 443/8443/9443, HTTP on 80/8000/8008/8080/8081/8888, and passive banners
+elsewhere. Select http/https explicitly for custom ports. Ports guide probe
+selection; actual response evidence determines the reported service.
+
+`--probe-timeout` bounds each probe (default 1500 ms), and `--max-probe-bytes`
+bounds response collection (default 16 KiB; maximum 1 MiB). Probe failures do
+not change an open port to closed. Partial evidence survives probe timeouts.
+HTTP/1.x identity responses are inspected for status, Server, Location and
+simple `<title>` tags; compressed/chunked body decoding and HTML entity decoding
+are not implemented. Redirects are recorded, never followed. Response caps are
+reported with `truncated`. Terminal titles have control characters removed.
+
+TLS probes collect the leaf certificate as DER/base64 (up to 64 KiB).
+They permit self-signed certificates for inventory; `tls_verified` is false.
+Certificate subject/expiry parsing is not implemented. Native TLS requires the
+system OpenSSL libraries on Linux. `tests/tls_smoke.mbtx` uses the OpenSSL CLI
+to create a temporary self-signed HTTPS fixture.
+
+## Validation commands
 
 ```sh
 moon check --target native --deny-warn
@@ -53,6 +75,7 @@ moon info --target native
 moon fmt
 moon build --target native --release
 moon run --target native tests/cli_smoke.mbtx
+moon run --target native tests/tls_smoke.mbtx
 ```
 
 Tests create ephemeral loopback listeners and do not scan external hosts.

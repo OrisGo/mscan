@@ -14,9 +14,9 @@ fscan and RustScan are references for independently implemented behavior.
 
 ## Stage 2 — Service discovery
 
-- [ ] Bounded banner collection and evidence-based SSH/HTTP identification
-- [ ] HTTPS/TLS probing and certificate information
-- [ ] Website titles with bounded response sizes and redirect policy
+- [x] Bounded banner collection and evidence-based SSH/HTTP identification
+- [x] HTTPS/TLS probing and certificate information (DER/base64 export)
+- [x] Website titles with bounded response sizes and redirect policy (no redirects)
 
 ## Stage 3 — Scan workflows
 

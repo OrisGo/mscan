@@ -22,6 +22,8 @@ pub struct ScanResult {
   state : PortState
   elapsed_ms : Int64
   error : String?
+  service : ServiceInfo?
+  probe_error : String?
 }
 
 ///|

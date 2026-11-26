@@ -21,10 +21,69 @@ pub fn ScanResult::to_json(self : ScanResult) -> Json {
       Some(message) => Json::string(message)
       None => Json::null()
     },
+    "service": match self.service {
+      Some(value) => value.to_json()
+      None => Json::null()
+    },
+    "probe_error": json_string(self.probe_error),
   }
 }
 
 ///|
 pub fn ScanResult::to_text(self : ScanResult) -> String {
-  "\{self.address}:\{self.port} \{self.state.to_string()} target=\{self.target} elapsed_ms=\{self.elapsed_ms}"
+  let suffix = match self.service {
+    None => ""
+    Some(info) =>
+      " service=\{info.protocol}" +
+      (match info.http_status {
+        Some(code) => " status=\{code}"
+        None => ""
+      }) +
+      (match info.title {
+        Some(title) => " title=\{terminal_text(title)}"
+        None => ""
+      })
+  }
+  "\{self.address}:\{self.port} \{self.state.to_string()} target=\{self.target} elapsed_ms=\{self.elapsed_ms}\{suffix}"
+}
+
+///|
+fn json_string(value : String?) -> Json {
+  match value {
+    Some(text) => Json::string(text)
+    None => Json::null()
+  }
+}
+
+///|
+fn terminal_text(value : String) -> String {
+  let output = StringBuilder()
+  for c in value {
+    output.write_char(
+      if c.to_int() < 32 || c.to_int() == 127 {
+        ' '
+      } else {
+        c
+      },
+    )
+  }
+  output.to_string()
+}
+
+///|
+pub fn ServiceInfo::to_json(self : ServiceInfo) -> Json {
+  {
+    "protocol": self.protocol,
+    "banner": json_string(self.banner),
+    "http_status": match self.http_status {
+      Some(code) => Json::number(code.to_double())
+      None => Json::null()
+    },
+    "title": json_string(self.title),
+    "server": json_string(self.server),
+    "location": json_string(self.location),
+    "certificate_der_base64": json_string(self.certificate_der_base64),
+    "tls_verified": false,
+    "truncated": self.truncated,
+  }
 }

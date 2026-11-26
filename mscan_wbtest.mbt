@@ -15,6 +15,8 @@ test "JSONL state and escaping are stable" {
     state: TimedOut,
     elapsed_ms: 100,
     error: Some("line\nquote\""),
+    service: None,
+    probe_error: None,
   }
   json_inspect(result.to_json(), content={
     "target": "example.com",
@@ -23,5 +25,7 @@ test "JSONL state and escaping are stable" {
     "state": "timed_out",
     "elapsed_ms": 100,
     "error": "line\nquote\"",
+    "service": null,
+    "probe_error": null,
   })
 }

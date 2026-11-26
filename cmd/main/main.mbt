@@ -72,6 +72,9 @@ async fn run(options : Options) -> Int32 {
     concurrency=options.concurrency,
     timeout_ms=options.timeout_ms,
     rate=options.rate,
+    probe=options.probe,
+    probe_timeout_ms=options.probe_timeout_ms,
+    max_probe_bytes=options.max_probe_bytes,
     on_result=result => {
       if options.all || result.state == Open {
         let line = (if options.format == "jsonl" {

@@ -57,14 +57,26 @@ async fn connect_result(
   target : String,
   address : @socket.Addr,
   timeout : Int32,
+  mode : ProbeMode,
+  probe_timeout_ms : Int32,
+  max_probe_bytes : Int32,
 ) -> ScanResult {
   let start = @async.now()
   let mut error = None
+  let mut service = None
+  let mut probe_error = None
   let state = try {
-    @async.with_timeout(timeout, () => {
-      let socket = @socket.Tcp::connect(address)
-      defer socket.close()
+    let socket = @async.with_timeout(timeout, () => {
+      @socket.Tcp::connect(address)
     })
+    defer socket.close()
+    if mode != Disabled {
+      let (info, failure) = probe_connection(
+        socket, target, address, mode, probe_timeout_ms, max_probe_bytes,
+      )
+      service = info
+      probe_error = failure
+    }
     Open
   } catch {
     err => {
@@ -79,6 +91,8 @@ async fn connect_result(
     state,
     elapsed_ms: @async.now() - start,
     error,
+    service,
+    probe_error,
   }
 }
 
@@ -93,12 +107,22 @@ pub async fn scan(
   concurrency~ : Int32 = 256,
   timeout_ms~ : Int32 = 1000,
   rate~ : Int32 = 0,
+  probe~ : ProbeMode = Disabled,
+  probe_timeout_ms~ : Int32 = 1500,
+  max_probe_bytes~ : Int32 = 16384,
   on_result~ : async (ScanResult) -> Unit,
 ) -> ScanSummary {
   guard concurrency > 0 && concurrency <= 65536 else {
     raise InputError("concurrency must be in 1..65536")
   }
   guard timeout_ms > 0 else { raise InputError("timeout must be positive") }
+  guard probe_timeout_ms > 0 &&
+    max_probe_bytes > 0 &&
+    max_probe_bytes <= 1048576 else {
+    raise InputError(
+      "probe timeout must be positive; response limit must be in 1..1048576",
+    )
+  }
   guard rate >= 0 && rate <= 1000 else {
     raise InputError("rate must be in 0..1000 (0 means unlimited)")
   }
@@ -156,6 +180,8 @@ pub async fn scan(
                     state: Failed,
                     elapsed_ms: @async.now() - start,
                     error: Some(err.to_string()),
+                    service: None,
+                    probe_error: None,
                   }
                   report_lock.acquire()
                   summary.record(result.state)
@@ -176,6 +202,9 @@ pub async fn scan(
             host,
             @socket.Addr(ip, port.to_uint16()),
             timeout_ms,
+            probe,
+            probe_timeout_ms,
+            max_probe_bytes,
           )
           report_lock.acquire()
           summary.record(result.state)

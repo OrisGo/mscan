@@ -1,0 +1,44 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+async fn main {
+  let directory = @fs.tmpdir(prefix="mscan-tls-")
+  defer @fs.remove(directory, recursive=true)
+  let certificate = directory + "/cert.pem"
+  let key = directory + "/key.pem"
+  ignore(@process.run("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", key, "-out", certificate, "-days", "1", "-subj", "/CN=localhost"],
+    stdout=Discard, stderr=Discard))
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let address = reservation.local_addr()
+  reservation.close()
+  @async.with_task_group(group => {
+    let child = @process.spawn(group, "openssl", ["s_server", "-accept", address.to_string(),
+      "-cert", certificate, "-key", key, "-www", "-quiet"], stdout=Discard, stderr=Discard)
+    let mut ready = false
+    for _ in 0..<100 {
+      try @socket.Tcp::connect(address) catch {
+        _ => @async.sleep(10)
+      } noraise { socket => { socket.close(); ready = true; break } }
+    }
+    assert_true(ready)
+    let result = @process.run("_build/native/release/build/cmd/main/main.exe",
+      ["127.0.0.1", "-p", address.port.to_string(), "--probe", "https", "--format", "jsonl"],
+      stdout=Collect, stderr=Collect)
+    let record = @json.parse(result.stdout_text().trim())
+    assert_true(record is { "state": String("open"), "service": {
+      "protocol": String("https"), "http_status": Number(200, ..),
+      "certificate_der_base64": String(_), "tls_verified": False, .. }, .. })
+    child.cancel()
+    group.return_immediately()
+  })
+  println("TLS smoke passed (self-signed HTTPS, HTTP evidence, peer certificate)")
+}
