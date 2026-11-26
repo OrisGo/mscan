@@ -68,9 +68,22 @@ reported with `truncated`. Terminal titles have control characters removed.
 
 TLS probes collect the leaf certificate as DER/base64 (up to 64 KiB).
 They permit self-signed certificates for inventory; `tls_verified` is false.
-Certificate subject/expiry parsing is not implemented. Native TLS requires the
-system OpenSSL libraries on Linux. `tests/tls_smoke.mbtx` uses the OpenSSL CLI
-to create a temporary self-signed HTTPS fixture.
+Metadata extraction uses an OpenSSL 3+ executable (`--openssl PATH`) and reports
+subject, issuer, ISO-8601 validity dates, SAN DNS/IP names and SHA-256 fingerprint
+in `service.certificate`. Extraction errors are separate in `certificate_error`;
+the collected DER and open-port state are preserved if the executable is absent.
+Native TLS requires the system OpenSSL libraries on Linux.
+
+`--cert-verify` optionally performs an offline leaf-certificate trust, name and
+time check. `--cert-ca-file PATH` selects a PEM trust file instead of OpenSSL's
+default trust configuration. Results are `not_checked`, `verified` or `failed`
+with a verification scope and diagnostic. The runtime exports only the leaf,
+so missing intermediates can cause verification failure; this does not claim
+full server-chain validation. `tls_verified` remains false for the inventory TLS
+connection. No AIA, OCSP or CRL fetching is performed. Certificate helpers use
+private temporary files and are killed on cancellation within the probe budget.
+`tests/tls_smoke.mbtx` verifies metadata, self-signed rejection, explicit trust
+and preservation of DER when the helper is unavailable.
 
 ## Validation commands
 

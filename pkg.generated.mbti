@@ -11,9 +11,11 @@ pub let csv_header : String
 
 pub async fn detect(ScanResult, ArrayView[&Detector], timeout_ms? : Int32, max_findings? : Int32) -> DetectionReport
 
+pub async fn inspect_certificate(Bytes, String, verify? : Bool, ca_file? : String, openssl? : String) -> CertificateInfo
+
 pub fn parse_ports(String) -> Array[Int32] raise InputError
 
-pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, retries? : Int32, retry_delay_ms? : Int32, scope? : Scope, max_hosts? : Int32, max_attempts? : Int32, deadline_ms? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
+pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, retries? : Int32, retry_delay_ms? : Int32, scope? : Scope, max_hosts? : Int32, max_attempts? : Int32, deadline_ms? : Int32, cert_verify? : Bool, cert_ca_file? : String, openssl? : String, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
 
 // Errors
 #derive(@debug.Debug)
@@ -22,6 +24,26 @@ pub(all) suberror InputError {
 }
 
 // Types and methods
+#derive(@debug.Debug, @json.ToJson)
+pub struct CertificateInfo {
+  subject : String
+  issuer : String
+  not_before : String
+  not_after : String
+  sha256_fingerprint : String
+  dns_names : Array[String]
+  ip_addresses : Array[String]
+  verification : CertificateVerification
+}
+
+#derive(@debug.Debug, @json.ToJson)
+pub struct CertificateVerification {
+  status : String
+  verification_scope : String
+  trust_source : String
+  detail : String
+}
+
 #derive(@debug.Debug, @json.ToJson)
 pub struct DetectionReport {
   findings : Array[Finding]
@@ -122,6 +144,8 @@ pub struct ServiceInfo {
   server : String?
   location : String?
   certificate_der_base64 : String?
+  certificate : CertificateInfo?
+  certificate_error : String?
   truncated : Bool
 }
 pub fn ServiceInfo::to_json(Self) -> @json.Json

@@ -77,6 +77,11 @@ fn Options::policy(self : Options) -> Json {
       None => Json::null()
     },
     "nmap_enabled": self.nmap is Some(_),
+    "certificate_verification": self.cert_verify,
+    "certificate_trust_file": match self.cert_ca_file {
+      Some(path) => Json::string(path)
+      None => Json::null()
+    },
   }
 }
 

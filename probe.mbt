@@ -18,6 +18,8 @@ pub struct ServiceInfo {
   server : String?
   location : String?
   certificate_der_base64 : String?
+  certificate : CertificateInfo?
+  certificate_error : String?
   truncated : Bool
 }
 
@@ -31,6 +33,8 @@ fn service(protocol : String) -> ServiceInfo {
     server: None,
     location: None,
     certificate_der_base64: None,
+    certificate: None,
+    certificate_error: None,
     truncated: false,
   }
 }
@@ -58,6 +62,9 @@ async fn probe_connection(
   mode : ProbeMode,
   timeout_ms : Int32,
   max_bytes : Int32,
+  cert_verify : Bool,
+  cert_ca_file : String?,
+  openssl : String,
 ) -> (ServiceInfo?, String?) {
   let mut found : ServiceInfo? = None
   let failure = try {
@@ -96,6 +103,29 @@ async fn probe_connection(
             ..service("tls"),
             certificate_der_base64: certificate,
           })
+          let mut details = None
+          let mut certificate_error = None
+          if cert is Some(der) {
+            try
+              inspect_certificate(
+                der,
+                target,
+                verify=cert_verify,
+                ca_file?=cert_ca_file,
+                openssl~,
+              )
+            catch {
+              err => certificate_error = Some(err.to_string())
+            } noraise {
+              info => details = Some(info)
+            }
+          }
+          found = Some({
+            ..service("tls"),
+            certificate_der_base64: certificate,
+            certificate: details,
+            certificate_error,
+          })
           tls.write(request)
           let response = read_http(tls, max_bytes, on_data=bytes => {
             try
@@ -113,12 +143,19 @@ async fn probe_connection(
                   found = Some({
                     ..http_evidence(head, true),
                     certificate_der_base64: certificate,
+                    certificate: details,
+                    certificate_error,
                   })
                 }
               }
             } noraise {
               info =>
-                found = Some({ ..info, certificate_der_base64: certificate, })
+                found = Some({
+                  ..info,
+                  certificate_der_base64: certificate,
+                  certificate: details,
+                  certificate_error,
+                })
             }
           })
           found = Some({
@@ -130,6 +167,8 @@ async fn probe_connection(
               cancelled=@async.is_being_cancelled,
             ),
             certificate_der_base64: certificate,
+            certificate: details,
+            certificate_error,
           })
         } else {
           socket.write(request)

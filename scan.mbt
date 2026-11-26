@@ -60,6 +60,9 @@ async fn connect_result(
   mode : ProbeMode,
   probe_timeout_ms : Int32,
   max_probe_bytes : Int32,
+  cert_verify : Bool,
+  cert_ca_file : String?,
+  openssl : String,
 ) -> ScanResult {
   let start = @async.now()
   let mut error = None
@@ -72,7 +75,8 @@ async fn connect_result(
     defer socket.close()
     if mode != Disabled {
       let (info, failure) = probe_connection(
-        socket, target, address, mode, probe_timeout_ms, max_probe_bytes,
+        socket, target, address, mode, probe_timeout_ms, max_probe_bytes, cert_verify,
+        cert_ca_file, openssl,
       )
       service = info
       probe_error = failure
@@ -118,6 +122,9 @@ pub async fn scan(
   max_hosts~ : Int32 = 256,
   max_attempts~ : Int32 = 65536,
   deadline_ms~ : Int32 = 60000,
+  cert_verify~ : Bool = false,
+  cert_ca_file? : String,
+  openssl~ : String = "openssl",
   on_result~ : async (ScanResult) -> Unit,
 ) -> ScanSummary {
   guard concurrency > 0 && concurrency <= 1024 else {
@@ -235,6 +242,9 @@ pub async fn scan(
                 probe,
                 probe_timeout_ms,
                 max_probe_bytes,
+                cert_verify,
+                cert_ca_file,
+                openssl,
               )
             })
             report_lock.acquire()

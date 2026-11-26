@@ -9,6 +9,8 @@ import {
   "moonbitlang/core/json",
   "moonbitlang/core/compress/gzip",
   "moonbitlang/core/compress/zlib",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
 }
 
 options(

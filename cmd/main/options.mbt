@@ -28,6 +28,9 @@ priv struct Options {
   mut max_attempts : Int32
   mut dry_run : Bool
   mut audit_path : String?
+  mut cert_verify : Bool
+  mut cert_ca_file : String?
+  mut openssl : String
 }
 
 ///|
@@ -88,11 +91,18 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
     max_attempts: 65536,
     dry_run: false,
     audit_path: None,
+    cert_verify: false,
+    cert_ca_file: None,
+    openssl: "openssl",
   }
   let mut index = 0
   while index < args.length() {
     let flag = args[index]
     index += 1
+    if flag == "--cert-verify" {
+      options.cert_verify = true
+      continue
+    }
     if flag == "--dry-run" {
       options.dry_run = true
       continue
@@ -133,6 +143,8 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       "--rate" => options.rate = number(value, flag, 1, 1000)
       "--scope" => options.scope_file = Some(value)
       "--audit" => options.audit_path = Some(value)
+      "--cert-ca-file" => options.cert_ca_file = Some(value)
+      "--openssl" => options.openssl = value
       "--max-hosts" => options.max_hosts = number(value, flag, 1, 2147483647)
       "--max-attempts" =>
         options.max_attempts = number(value, flag, 1, 2147483647)
@@ -175,6 +187,9 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       "--checks/--rules requires an explicit --probe mode",
     )
   }
+  guard options.cert_ca_file is None || options.cert_verify else {
+    raise @mscan.InputError("--cert-ca-file requires --cert-verify")
+  }
   options
 }
 
@@ -200,6 +215,9 @@ let help : String =
   #|      --probe MODE             auto|banner|http|https (default: disabled)
   #|      --probe-timeout MS       Total probe time per connection (default: 1500)
   #|      --max-probe-bytes N       Response cap (default: 16384; max 1048576)
+  #|      --cert-verify             Verify collected leaf offline (OpenSSL trust/name/time)
+  #|      --cert-ca-file PATH       Use an explicit PEM trust file with --cert-verify
+  #|      --openssl PATH            OpenSSL 3+ executable for certificate metadata
   #|      --retries N              Retry timed-out/failed connections (default 0; max 10)
   #|      --retry-delay MS         Fixed retry delay (default: 100; max 60000)
   #|      --deadline MS            Global deadline including Nmap (default: 60000; exit 124)

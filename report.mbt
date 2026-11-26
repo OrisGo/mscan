@@ -140,6 +140,11 @@ pub fn ServiceInfo::to_json(self : ServiceInfo) -> Json {
     "server": json_string(self.server),
     "location": json_string(self.location),
     "certificate_der_base64": json_string(self.certificate_der_base64),
+    "certificate": match self.certificate {
+      Some(info) => @json.to_json(info)
+      None => Json::null()
+    },
+    "certificate_error": json_string(self.certificate_error),
     "tls_verified": false,
     "truncated": self.truncated,
   }
