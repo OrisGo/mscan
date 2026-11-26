@@ -6,11 +6,11 @@ fscan and RustScan are references for independently implemented behavior.
 
 ## Stage 1 — TCP scanner
 
-- [ ] IP addresses, hostnames, IPv4 CIDR, target files, and exclusions
-- [ ] Port lists/ranges, bounded workers, timeouts, and connection rate limit
-- [ ] Separate open, closed, timed out, and failed connections
-- [ ] Streaming terminal and JSONL results, optional output file
-- [ ] Loopback integration tests, cancellation and resource cleanup
+- [x] IP addresses, hostnames, IPv4 CIDR, target files, and exclusions
+- [x] Port lists/ranges, bounded workers, timeouts, and connection rate limit
+- [x] Separate open, closed, timed out, and failed connections
+- [x] Streaming terminal and JSONL results, optional output file
+- [x] Loopback integration tests, cancellation and resource cleanup
 
 ## Stage 2 — Service discovery
 

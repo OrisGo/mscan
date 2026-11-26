@@ -1,0 +1,189 @@
+///|
+priv struct JobCursor {
+  hosts : Iter[String]
+  ports : Array[Int32]
+  mut host : String?
+  mut port_index : Int32
+}
+
+///|
+fn JobCursor::next(self : JobCursor) -> (String, Int32)? {
+  if self.host is None || self.port_index == self.ports.length() {
+    self.host = self.hosts.next()
+    self.port_index = 0
+  }
+  match self.host {
+    None => None
+    Some(host) => {
+      let port = self.ports[self.port_index]
+      self.port_index += 1
+      Some((host, port))
+    }
+  }
+}
+
+///|
+priv struct RateGate {
+  lock : @async.Mutex
+  interval : Int64
+  mut next_start : Int64
+}
+
+///|
+async fn RateGate::wait(self : RateGate) -> Unit {
+  if self.interval == 0 {
+    return
+  }
+  self.lock.acquire()
+  defer self.lock.release()
+  let remaining = self.next_start - @async.now()
+  if remaining > 0 {
+    @async.sleep(remaining.to_int())
+  }
+  self.next_start = @async.now() + self.interval
+}
+
+///|
+fn classify(error : Error) -> PortState {
+  match error {
+    @async.TimeoutError => TimedOut
+    @os_error.OsError(ConnectionRefused, ..) => Closed
+    _ => Failed
+  }
+}
+
+///|
+async fn connect_result(
+  target : String,
+  address : @socket.Addr,
+  timeout : Int32,
+) -> ScanResult {
+  let start = @async.now()
+  let mut error = None
+  let state = try {
+    @async.with_timeout(timeout, () => {
+      let socket = @socket.Tcp::connect(address)
+      defer socket.close()
+    })
+    Open
+  } catch {
+    err => {
+      error = Some(err.to_string())
+      classify(err)
+    }
+  }
+  {
+    target,
+    address: address.ip.to_string(),
+    port: address.port.to_int(),
+    state,
+    elapsed_ms: @async.now() - start,
+    error,
+  }
+}
+
+///|
+/// Scan targets with a fixed worker pool. The callback is serialized and backpressures
+/// workers. Callback errors cancel the scan; ordinary connection errors are results.
+/// Rate limits count connection attempts, not DNS lookups. DNS selects one address
+/// per hostname, cached for this scan; numeric IPv4/IPv6 targets bypass DNS.
+pub async fn scan(
+  targets : TargetPlan,
+  ports : ArrayView[Int32],
+  concurrency~ : Int32 = 256,
+  timeout_ms~ : Int32 = 1000,
+  rate~ : Int32 = 0,
+  on_result~ : async (ScanResult) -> Unit,
+) -> ScanSummary {
+  guard concurrency > 0 && concurrency <= 65536 else {
+    raise InputError("concurrency must be in 1..65536")
+  }
+  guard timeout_ms > 0 else { raise InputError("timeout must be positive") }
+  guard rate >= 0 && rate <= 1000 else {
+    raise InputError("rate must be in 0..1000 (0 means unlimited)")
+  }
+  guard !ports.is_empty() && ports.all(p => p > 0 && p <= 65535) else {
+    raise InputError("provide ports in 1..65535")
+  }
+  let cursor : JobCursor = {
+    hosts: targets.hosts(),
+    ports: ports.to_owned(),
+    host: None,
+    port_index: 0,
+  }
+  let gate : RateGate = {
+    lock: @async.Mutex(),
+    interval: if rate == 0 {
+      0
+    } else {
+      ((1000 + rate - 1) / rate).to_int64()
+    },
+    next_start: 0,
+  }
+  let report_lock = @async.Mutex()
+  let resolved : Map[String, @async.Lazy[Result[@socket.IpAddr, Error]]] = Map([])
+  let summary = ScanSummary::new()
+  @async.with_task_group(group => {
+    for _ in 0..<concurrency {
+      group.spawn_bg(() => {
+        while cursor.next() is Some((host, port)) {
+          let start = @async.now()
+          let ip = @socket.IpAddr::parse(host) catch {
+            _ => {
+              let lookup = match resolved.get(host) {
+                Some(cached) => cached
+                None => {
+                  let cached = @async.Lazy(() => {
+                    Ok(
+                      @async.with_timeout(timeout_ms, () => {
+                        @socket.Addr::resolve(host, port=0).ip
+                      }),
+                    ) catch {
+                      err => Err(err)
+                    }
+                  })
+                  resolved[host] = cached
+                  cached
+                }
+              }
+              match lookup.wait() {
+                Ok(ip) => ip
+                Err(err) => {
+                  let result : ScanResult = {
+                    target: host,
+                    address: "",
+                    port,
+                    state: Failed,
+                    elapsed_ms: @async.now() - start,
+                    error: Some(err.to_string()),
+                  }
+                  report_lock.acquire()
+                  summary.record(result.state)
+                  {
+                    defer report_lock.release()
+                    on_result(result)
+                  }
+                  continue
+                }
+              }
+            }
+          }
+          if targets.excludes(ip) {
+            continue
+          }
+          gate.wait()
+          let result = connect_result(
+            host,
+            @socket.Addr(ip, port.to_uint16()),
+            timeout_ms,
+          )
+          report_lock.acquire()
+          summary.record(result.state)
+          defer report_lock.release()
+          on_result(result)
+        }
+      })
+    }
+  })
+  summary
+}

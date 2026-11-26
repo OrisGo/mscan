@@ -1,0 +1,55 @@
+----
+import {
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/process",
+  "moonbitlang/core/async/socket",
+  "moonbitlang/core/json",
+}
+----
+
+///|
+let binary = "_build/native/release/build/cmd/main/main.exe"
+
+///|
+async fn invoke(args : ArrayView[String]) -> @process.ProcessResult {
+  @process.run(binary, args, stdout=Collect, stderr=Collect, accepted_exit_code=_ => true)
+}
+
+///|
+async fn main {
+  assert_true(invoke(["--help"]).stdout_text().contains("Usage:"))
+  assert_eq(invoke(["--version"]).stdout_text(), "mscan 0.1.0\n")
+  assert_eq(invoke(["localhost", "-p", "0"]).exit_code, 2)
+  assert_eq(invoke(["localhost", "--concurrency", "0"]).exit_code, 2)
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  let port = server.local_addr().port.to_string()
+  let directory = @fs.tmpdir(prefix="mscan-smoke-")
+  defer @fs.remove(directory, recursive=true)
+  let input = directory + "/targets.txt"
+  let output = directory + "/results.jsonl"
+  @fs.write_text(input, "# local fixture\n127.0.0.1 # inline comment\n127.0.0.1\n")
+  let result = invoke(["-f", input, "-p", port, "--format", "jsonl", "-o", output])
+  assert_eq(result.exit_code, 0)
+  let stdout = result.stdout_text()
+  let record = @json.parse(stdout.trim())
+  assert_true(record is { "state": String("open"), "address": String("127.0.0.1"), "error": Null, .. })
+  assert_eq(@fs.read_text(output), stdout)
+  assert_true(result.stderr_text().contains("completed=1 open=1"))
+  assert_eq(invoke(["127.0.0.1", "-p", port, "-o", output]).exit_code, 1)
+  assert_eq(@fs.read_text(output), stdout)
+  let excluded = invoke(["127.0.0.1", "-p", port, "--exclude", "127.0.0.0/8"])
+  assert_eq(excluded.exit_code, 0)
+  assert_eq(excluded.stdout_text(), "")
+  assert_true(excluded.stderr_text().contains("completed=0"))
+  @async.with_task_group(group => {
+    let child = @process.spawn(group, binary,
+      ["127.0.0.1", "-p", "1-65535", "--rate", "1"],
+      stdout=Discard, stderr=Discard, accepted_exit_code=_ => true)
+    @async.sleep(100)
+    ignore(@process.run("/usr/bin/kill", ["-INT", child.pid.to_string()]))
+    assert_eq(@async.with_timeout(2000, () => child.wait()), 130)
+  })
+  println("CLI smoke passed (input, JSONL, output safety, exclusions, SIGINT)")
+}

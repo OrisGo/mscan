@@ -1,3 +1,27 @@
-// Whitebox tests run within the package scope.
-// Use them to validate internal helpers or invariants.
-// Keep them focused; public behavior belongs in `_test.mbt`.
+///|
+async test "timeouts and resource failures never become closed ports" {
+  @async.with_timeout(1, () => @async.sleep(10000)) catch {
+    err => assert_eq(classify(err), TimedOut)
+  }
+  assert_eq(classify(Failure("resource failure")), Failed)
+}
+
+///|
+test "JSONL state and escaping are stable" {
+  let result : ScanResult = {
+    target: "example.com",
+    address: "127.0.0.1",
+    port: 443,
+    state: TimedOut,
+    elapsed_ms: 100,
+    error: Some("line\nquote\""),
+  }
+  json_inspect(result.to_json(), content={
+    "target": "example.com",
+    "address": "127.0.0.1",
+    "port": 443,
+    "state": "timed_out",
+    "elapsed_ms": 100,
+    "error": "line\nquote\"",
+  })
+}

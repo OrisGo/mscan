@@ -1,5 +1,10 @@
-// import {
-//   "OrisGo/mscan" @lib,
-// }
+import {
+  "OrisGo/mscan",
+  "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
+  "moonbitlang/core/async/stdio",
+  "moonbitlang/core/async/signal",
+  "moonbitlang/core/env",
+}
 
 pkgtype(kind: "executable")

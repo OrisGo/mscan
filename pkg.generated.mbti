@@ -1,0 +1,62 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "OrisGo/mscan"
+
+import {
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+// Values
+pub fn parse_ports(String) -> Array[Int32] raise InputError
+
+pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
+
+// Errors
+#derive(@debug.Debug)
+pub(all) suberror InputError {
+  InputError(String)
+}
+
+// Types and methods
+type IpRange
+
+#derive(Eq, @debug.Debug)
+pub(all) enum PortState {
+  Open
+  Closed
+  TimedOut
+  Failed
+}
+pub fn PortState::to_string(Self) -> String
+
+#derive(@debug.Debug)
+pub struct ScanResult {
+  target : String
+  address : String
+  port : Int32
+  state : PortState
+  elapsed_ms : Int64
+  error : String?
+}
+pub fn ScanResult::to_json(Self) -> @json.Json
+pub fn ScanResult::to_text(Self) -> String
+
+#derive(@debug.Debug)
+pub struct ScanSummary {
+  mut completed : Int64
+  mut open : Int64
+  mut closed : Int64
+  mut timed_out : Int64
+  mut failed : Int64
+}
+pub fn ScanSummary::new() -> Self
+
+pub struct TargetPlan {
+  // private fields
+}
+pub fn TargetPlan::hosts(Self) -> Iter[String]
+pub fn TargetPlan::parse(ArrayView[String], exclude? : ArrayView[String]) -> Self raise InputError
+
+// Type aliases
+
+// Traits
