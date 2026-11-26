@@ -11,6 +11,11 @@ test "options parse targets and resource controls" {
   for
     args in [
       ["--rate", "1001"],
+      ["--rate", "0"],
+      ["--checks"],
+      ["--rules", "rules.json"],
+      ["--max-hosts", "0"],
+      ["--max-attempts", "0"],
       ["-c", "0"],
       ["-t", "0"],
       ["-p"],
@@ -26,11 +31,24 @@ test "options parse targets and resource controls" {
 }
 
 ///|
+test "defaults bound traffic and disable active probing" {
+  let options = parse_args(["localhost"])
+  assert_eq(options.rate, 100)
+  assert_eq(options.concurrency, 32)
+  assert_eq(options.deadline_ms, 60000)
+  assert_eq(options.max_hosts, 256)
+  assert_eq(options.max_attempts, 65536)
+  assert_eq(options.probe, Disabled)
+}
+
+///|
 test "Nmap uses explicit argument boundaries and IPv6 mode" {
   assert_eq(nmap_args("127.0.0.1", [80, 443]), [
-    "-sT", "-sV", "-Pn", "-n", "-p", "80,443", "127.0.0.1",
+    "-sT", "-sV", "-Pn", "-n", "-p", "80,443", "--max-rate", "100", "--max-retries",
+    "0", "--host-timeout", "60000ms", "--version-light", "127.0.0.1",
   ])
   assert_eq(nmap_args("[::1]", [80]), [
-    "-sT", "-sV", "-Pn", "-n", "-p", "80", "-6", "::1",
+    "-sT", "-sV", "-Pn", "-n", "-p", "80", "--max-rate", "100", "--max-retries",
+    "0", "--host-timeout", "60000ms", "--version-light", "-6", "::1",
   ])
 }

@@ -23,6 +23,9 @@ priv struct Options {
   mut rules : String?
   mut detector_timeout_ms : Int32
   mut max_findings : Int32
+  mut scope_file : String?
+  mut max_hosts : Int32
+  mut max_attempts : Int32
 }
 
 ///|
@@ -60,9 +63,9 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
     exclude: [],
     ports: "22,80,443,445,3389,8080",
     exclude_ports: None,
-    concurrency: 256,
+    concurrency: 32,
     timeout_ms: 1000,
-    rate: 0,
+    rate: 100,
     format: "text",
     output: None,
     all: false,
@@ -71,13 +74,16 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
     max_probe_bytes: 16384,
     retries: 0,
     retry_delay_ms: 100,
-    deadline_ms: 0,
+    deadline_ms: 60000,
     progress_ms: 0,
     nmap: None,
     checks: false,
     rules: None,
     detector_timeout_ms: 100,
     max_findings: 32,
+    scope_file: None,
+    max_hosts: 256,
+    max_attempts: 65536,
   }
   let mut index = 0
   while index < args.length() {
@@ -113,10 +119,14 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
         }
       "--exclude-ports" => options.exclude_ports = Some(value)
       "-c" | "--concurrency" =>
-        options.concurrency = number(value, flag, 1, 65536)
+        options.concurrency = number(value, flag, 1, 1024)
       "-t" | "--timeout" =>
         options.timeout_ms = number(value, flag, 1, 2147483647)
-      "--rate" => options.rate = number(value, flag, 0, 1000)
+      "--rate" => options.rate = number(value, flag, 1, 1000)
+      "--scope" => options.scope_file = Some(value)
+      "--max-hosts" => options.max_hosts = number(value, flag, 1, 2147483647)
+      "--max-attempts" =>
+        options.max_attempts = number(value, flag, 1, 2147483647)
       "--retries" => options.retries = number(value, flag, 0, 10)
       "--retry-delay" => options.retry_delay_ms = number(value, flag, 0, 60000)
       "--deadline" => options.deadline_ms = number(value, flag, 1, 2147483647)
@@ -151,6 +161,11 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       _ => raise @mscan.InputError("unknown option: \{flag}")
     }
   }
+  guard (!options.checks && options.rules is None) || options.probe != Disabled else {
+    raise @mscan.InputError(
+      "--checks/--rules requires an explicit --probe mode",
+    )
+  }
   options
 }
 
@@ -164,16 +179,19 @@ let help : String =
   #|  -p, --ports LIST             Ports/ranges (default: 22,80,443,445,3389,8080)
   #|      --exclude TARGETS        Exclude hosts/IPs/CIDRs (repeatable)
   #|      --exclude-ports LIST     Exclude ports/ranges
-  #|  -c, --concurrency N          Worker limit (default: 256; 1..65536)
+  #|      --scope PATH             Authorized numeric IP/CIDR allowlist (default: loopback only)
+  #|      --max-hosts N            Planned target limit (default: 256)
+  #|      --max-attempts N         TCP attempt budget including retries (default: 65536)
+  #|  -c, --concurrency N          Worker limit (default: 32; 1..1024)
   #|  -t, --timeout MS             Connect/DNS timeout (default: 1000)
-  #|      --rate N                 Connection starts/sec (0=unlimited; max 1000)
+  #|      --rate N                 Connection starts/sec (default: 100; 1..1000)
   #|      --all                    Emit all states (default: open ports only)
   #|      --probe MODE             auto|banner|http|https (default: disabled)
   #|      --probe-timeout MS       Total probe time per connection (default: 1500)
   #|      --max-probe-bytes N       Response cap (default: 16384; max 1048576)
   #|      --retries N              Retry timed-out/failed connections (default 0; max 10)
   #|      --retry-delay MS         Fixed retry delay (default: 100; max 60000)
-  #|      --deadline MS            Global deadline including Nmap (exit 124)
+  #|      --deadline MS            Global deadline including Nmap (default: 60000; exit 124)
   #|      --progress MS            Progress interval on result completion, to stderr
   #|      --nmap PATH              Run this Nmap executable on discovered open ports
   #|      --checks                 Add evidence-based inventory observations
@@ -186,5 +204,6 @@ let help : String =
   #|      --version                Show version
   #|
   #|Hostnames resolve to one IP. CIDRs include network/broadcast addresses.
+  #|Scan only assets you own or are explicitly authorized to test.
   #|Summary goes to stderr. Ctrl-C stops workers and closes resources.
   #|Exit: 0=completed, 1=scan/IO error, 2=invalid arguments, 124=deadline, 130=cancelled.

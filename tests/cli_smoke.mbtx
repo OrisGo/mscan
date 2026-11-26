@@ -22,6 +22,11 @@ async fn main {
   assert_eq(invoke(["--version"]).stdout_text(), "mscan 0.1.0\n")
   assert_eq(invoke(["localhost", "-p", "0"]).exit_code, 2)
   assert_eq(invoke(["localhost", "--concurrency", "0"]).exit_code, 2)
+  assert_eq(invoke(["192.0.2.1", "-p", "80"]).exit_code, 2)
+  assert_eq(invoke(["127.0.0.1", "--checks"]).exit_code, 2)
+  assert_eq(invoke(["127.0.0.1", "--rate", "0"]).exit_code, 2)
+  assert_eq(invoke(["127.0.0.0/8", "-p", "80"]).exit_code, 2)
+  assert_eq(invoke(["127.0.0.1", "-p", "80,443", "--retries", "1", "--max-attempts", "3"]).exit_code, 2)
   let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()
   let port = server.local_addr().port.to_string()
@@ -29,6 +34,8 @@ async fn main {
   defer @fs.remove(directory, recursive=true)
   let input = directory + "/targets.txt"
   let output = directory + "/results.jsonl"
+  let scope = directory + "/scope.txt"
+  @fs.write_text(scope, "# approved local fixture\n127.0.0.1\n")
   @fs.write_text(input, "# local fixture\n127.0.0.1 # inline comment\n127.0.0.1\n")
   let result = invoke(["-f", input, "-p", port, "--format", "jsonl", "-o", output])
   assert_eq(result.exit_code, 0)
@@ -37,6 +44,10 @@ async fn main {
   assert_true(record is { "state": String("open"), "address": String("127.0.0.1"), "error": Null, .. })
   assert_eq(@fs.read_text(output), stdout)
   assert_true(result.stderr_text().contains("completed=1 open=1"))
+  let scoped = invoke(["127.0.0.1", "-p", port, "--scope", scope])
+  assert_eq(scoped.exit_code, 0)
+  @fs.write_text(scope, "192.0.2.0/24\n")
+  assert_eq(invoke(["localhost", "-p", port, "--scope", scope]).exit_code, 2)
   assert_eq(invoke(["127.0.0.1", "-p", port, "-o", output]).exit_code, 1)
   assert_eq(@fs.read_text(output), stdout)
   let excluded = invoke(["127.0.0.1", "-p", port, "--exclude", "127.0.0.0/8"])

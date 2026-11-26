@@ -195,7 +195,7 @@ fn TargetPlan::excludes(self : TargetPlan, ip : @socket.IpAddr) -> Bool {
   if self.excluded_hosts.contains(ip.to_string()) {
     return true
   }
-  match ip {
+  match canonical_ip(ip) {
     Ipv4(value) =>
       self.excluded_ranges.any(r => {
         let value = value.to_int64()

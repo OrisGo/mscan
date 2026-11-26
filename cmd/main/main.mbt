@@ -55,6 +55,9 @@ async fn run(options : Options) -> Int32 {
       let value = line.split("#").next().unwrap().trim()
       if !value.is_empty() {
         targets.push(value.to_owned())
+        guard targets.length() <= 4096 else {
+          raise @mscan.InputError("target files exceed 4096 entries")
+        }
       }
     }
   }
@@ -62,6 +65,19 @@ async fn run(options : Options) -> Int32 {
     raise @mscan.InputError("provide at least one target")
   }
   let plan = @mscan.TargetPlan::parse(targets, exclude=options.exclude)
+  let scope = match options.scope_file {
+    None => @mscan.Scope::loopback()
+    Some(path) => {
+      let entries = []
+      for line in read_bounded_text(path, "scope").split("\n") {
+        let value = line.split("#").next().unwrap().trim()
+        if !value.is_empty() {
+          entries.push(value.to_owned())
+        }
+      }
+      @mscan.Scope::parse(entries)
+    }
+  }
   let excluded = match options.exclude_ports {
     None => []
     Some(value) => @mscan.parse_ports(value)
@@ -77,7 +93,7 @@ async fn run(options : Options) -> Int32 {
     detectors.push(@mscan.InventoryDetector::new())
   }
   if options.rules is Some(path) {
-    detectors.push(@mscan.RuleSet::parse(read_rules(path)))
+    detectors.push(@mscan.RuleSet::parse(read_bounded_text(path, "rule")))
   }
   let file = match options.output {
     None => None
@@ -96,17 +112,20 @@ async fn run(options : Options) -> Int32 {
   let mut open = 0L
   let started = @async.now()
   let mut last_progress = started
+  @stdio.stderr.text.write(
+    "policy rate=\{options.rate} concurrency=\{options.concurrency} max_hosts=\{options.max_hosts} max_attempts=\{options.max_attempts} deadline_ms=\{options.deadline_ms}\n",
+  )
   let summary = @mscan.scan(
     plan,
     ports,
     concurrency=options.concurrency,
     timeout_ms=options.timeout_ms,
     rate=options.rate,
-    probe=if !detectors.is_empty() && options.probe == Disabled {
-      Auto
-    } else {
-      options.probe
-    },
+    probe=options.probe,
+    scope~,
+    max_hosts=options.max_hosts,
+    max_attempts=options.max_attempts,
+    deadline_ms=options.deadline_ms,
     probe_timeout_ms=options.probe_timeout_ms,
     max_probe_bytes=options.max_probe_bytes,
     retries=options.retries,
@@ -170,6 +189,8 @@ async fn run(options : Options) -> Int32 {
             nmap_args(
               address,
               ports[start:Int32::min(start + 1000, ports.length())],
+              rate=options.rate,
+              deadline_ms=options.deadline_ms,
             ),
             stdout=Stderr,
             stderr=Stderr,
@@ -186,7 +207,7 @@ async fn run(options : Options) -> Int32 {
 }
 
 ///|
-async fn read_rules(path : String) -> String {
+async fn read_bounded_text(path : String, kind : String) -> String {
   let file = @fs.open(path, mode=ReadOnly)
   defer file.close()
   let buffer = FixedArray::make(1048577, b'\x00')
@@ -199,9 +220,9 @@ async fn read_rules(path : String) -> String {
     used += count
   }
   guard used <= 1048576 else {
-    raise @mscan.InputError("rule file exceeds 1 MiB")
+    raise @mscan.InputError("\{kind} file exceeds 1 MiB")
   }
   @utf8.decode(Bytes::from_array(buffer[:used].to_owned())) catch {
-    _ => raise @mscan.InputError("rule file must be UTF-8")
+    _ => raise @mscan.InputError("\{kind} file must be UTF-8")
   }
 }

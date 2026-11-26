@@ -42,3 +42,12 @@ work, each requiring its own explicit scope, fixtures and review.
 - Cancellation must release sockets and stop workers.
 - Linux native is verified locally; other platforms require their own CI results.
 - Track the tested MoonBit toolchain because core async interfaces are evolving.
+
+## Scope and resource safeguards
+
+- [x] Loopback-only default, explicit numeric allowlist for other targets
+- [x] Validate resolved destinations and IPv4-mapped IPv6 before connecting
+- [x] Default rate 100/s, concurrency 32, 256 hosts, 65536 attempts, 60-second deadline
+- [x] Reject over-budget tasks before TCP traffic; retries count toward planning
+- [x] Explicit opt-in for protocol probing; no implicit probe activation by rules
+- [x] Local-only regression tests for scope failures and CLI safeguards

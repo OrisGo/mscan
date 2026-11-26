@@ -106,18 +106,22 @@ async fn connect_result(
 pub async fn scan(
   targets : TargetPlan,
   ports : ArrayView[Int32],
-  concurrency~ : Int32 = 256,
+  concurrency~ : Int32 = 32,
   timeout_ms~ : Int32 = 1000,
-  rate~ : Int32 = 0,
+  rate~ : Int32 = 100,
   probe~ : ProbeMode = Disabled,
   probe_timeout_ms~ : Int32 = 1500,
   max_probe_bytes~ : Int32 = 16384,
   retries~ : Int32 = 0,
   retry_delay_ms~ : Int32 = 100,
+  scope~ : Scope = Scope::loopback(),
+  max_hosts~ : Int32 = 256,
+  max_attempts~ : Int32 = 65536,
+  deadline_ms~ : Int32 = 60000,
   on_result~ : async (ScanResult) -> Unit,
 ) -> ScanSummary {
-  guard concurrency > 0 && concurrency <= 65536 else {
-    raise InputError("concurrency must be in 1..65536")
+  guard concurrency > 0 && concurrency <= 1024 else {
+    raise InputError("concurrency must be in 1..1024")
   }
   guard timeout_ms > 0 else { raise InputError("timeout must be positive") }
   guard retries >= 0 &&
@@ -133,12 +137,22 @@ pub async fn scan(
       "probe timeout must be positive; response limit must be in 1..1048576",
     )
   }
-  guard rate >= 0 && rate <= 1000 else {
-    raise InputError("rate must be in 0..1000 (0 means unlimited)")
+  guard rate >= 1 && rate <= 1000 else {
+    raise InputError("rate must be in 1..1000")
   }
   guard !ports.is_empty() && ports.all(p => p > 0 && p <= 65535) else {
     raise InputError("provide ports in 1..65535")
   }
+  guard max_hosts > 0 && max_attempts > 0 && deadline_ms > 0 else {
+    raise InputError("host, attempt and time budgets must be positive")
+  }
+  targets.validate_limits(
+    scope,
+    ports.length(),
+    retries,
+    max_hosts,
+    max_attempts,
+  )
   let cursor : JobCursor = {
     hosts: targets.hosts(),
     ports: ports.to_owned(),
@@ -147,86 +161,90 @@ pub async fn scan(
   }
   let gate : RateGate = {
     lock: @async.Mutex(),
-    interval: if rate == 0 {
-      0
-    } else {
-      ((1000 + rate - 1) / rate).to_int64()
-    },
+    interval: ((1000 + rate - 1) / rate).to_int64(),
     next_start: 0,
   }
   let report_lock = @async.Mutex()
   let resolved : Map[String, @async.Lazy[Result[@socket.IpAddr, Error]]] = Map([])
   let summary = ScanSummary::new()
-  @async.with_task_group(group => {
-    for _ in 0..<concurrency {
-      group.spawn_bg(() => {
-        while cursor.next() is Some((host, port)) {
-          let start = @async.now()
-          let ip = @socket.IpAddr::parse(host) catch {
-            _ => {
-              let lookup = match resolved.get(host) {
-                Some(cached) => cached
-                None => {
-                  let cached = @async.Lazy(() => {
-                    Ok(
-                      @async.with_timeout(timeout_ms, () => {
-                        @socket.Addr::resolve(host, port=0).ip
-                      }),
-                    ) catch {
-                      err => Err(err)
-                    }
-                  })
-                  resolved[host] = cached
-                  cached
+  @async.with_timeout(deadline_ms, () => {
+    @async.with_task_group(group => {
+      for _ in 0..<concurrency {
+        group.spawn_bg(() => {
+          while cursor.next() is Some((host, port)) {
+            let start = @async.now()
+            let ip = @socket.IpAddr::parse(host) catch {
+              _ => {
+                let lookup = match resolved.get(host) {
+                  Some(cached) => cached
+                  None => {
+                    let cached = @async.Lazy(() => {
+                      Ok(
+                        @async.with_timeout(timeout_ms, () => {
+                          @socket.Addr::resolve(host, port=0).ip
+                        }),
+                      ) catch {
+                        err => Err(err)
+                      }
+                    })
+                    resolved[host] = cached
+                    cached
+                  }
                 }
-              }
-              match lookup.wait() {
-                Ok(ip) => ip
-                Err(err) => {
-                  let result : ScanResult = {
-                    target: host,
-                    address: "",
-                    port,
-                    state: Failed,
-                    elapsed_ms: @async.now() - start,
-                    error: Some(err.to_string()),
-                    service: None,
-                    probe_error: None,
-                    attempts: 0,
-                    detection: None,
+                match lookup.wait() {
+                  Ok(ip) => ip
+                  Err(err) => {
+                    let result : ScanResult = {
+                      target: host,
+                      address: "",
+                      port,
+                      state: Failed,
+                      elapsed_ms: @async.now() - start,
+                      error: Some(err.to_string()),
+                      service: None,
+                      probe_error: None,
+                      attempts: 0,
+                      detection: None,
+                    }
+                    report_lock.acquire()
+                    summary.record(result.state)
+                    {
+                      defer report_lock.release()
+                      on_result(result)
+                    }
+                    continue
                   }
-                  report_lock.acquire()
-                  summary.record(result.state)
-                  {
-                    defer report_lock.release()
-                    on_result(result)
-                  }
-                  continue
                 }
               }
             }
+            if targets.excludes(ip) {
+              continue
+            }
+            // Pin the checked numeric address: connect never resolves the name again.
+            guard scope.allows(ip) else {
+              raise InputError(
+                "resolved target is outside scope: \{host} => \{ip}",
+              )
+            }
+            let result = retry_connection(retries, retry_delay_ms, () => {
+              gate.wait()
+              connect_result(
+                host,
+                @socket.Addr(ip, port.to_uint16()),
+                timeout_ms,
+                probe,
+                probe_timeout_ms,
+                max_probe_bytes,
+              )
+            })
+            report_lock.acquire()
+            summary.record(result.state)
+            defer report_lock.release()
+            on_result(result)
           }
-          if targets.excludes(ip) {
-            continue
-          }
-          let result = retry_connection(retries, retry_delay_ms, () => {
-            gate.wait()
-            connect_result(
-              host,
-              @socket.Addr(ip, port.to_uint16()),
-              timeout_ms,
-              probe,
-              probe_timeout_ms,
-              max_probe_bytes,
-            )
-          })
-          report_lock.acquire()
-          summary.record(result.state)
-          defer report_lock.release()
-          on_result(result)
-        }
-      })
-    }
+        })
+      }
+    })
   })
   summary
 }

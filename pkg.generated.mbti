@@ -13,7 +13,7 @@ pub async fn detect(ScanResult, ArrayView[&Detector], timeout_ms? : Int32, max_f
 
 pub fn parse_ports(String) -> Array[Int32] raise InputError
 
-pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, retries? : Int32, retry_delay_ms? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
+pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, retries? : Int32, retry_delay_ms? : Int32, scope? : Scope, max_hosts? : Int32, max_attempts? : Int32, deadline_ms? : Int32, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
 
 // Errors
 #derive(@debug.Debug)
@@ -93,6 +93,13 @@ pub struct ScanSummary {
   mut failed : Int64
 }
 pub fn ScanSummary::new() -> Self
+
+pub struct Scope {
+  // private fields
+}
+pub fn Scope::contains(Self, String) -> Bool raise InputError
+pub fn Scope::loopback() -> Self
+pub fn Scope::parse(ArrayView[String]) -> Self raise InputError
 
 #derive(@debug.Debug)
 pub struct ServiceInfo {

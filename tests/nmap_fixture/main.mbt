@@ -2,13 +2,20 @@
 // Test-only executable: confirms argument boundaries and stdout redirection.
 fn main {
   let args = @env.args()
-  if args.length() != 8 ||
+  if args.length() != 15 ||
     args[1] != "-sT" ||
     args[2] != "-sV" ||
     args[3] != "-Pn" ||
     args[4] != "-n" ||
     args[5] != "-p" ||
-    args[7] != "127.0.0.1" {
+    args[14] != "127.0.0.1" ||
+    args[7] != "--max-rate" ||
+    args[8] != "100" ||
+    args[9] != "--max-retries" ||
+    args[10] != "0" ||
+    args[11] != "--host-timeout" ||
+    args[12] != "60000ms" ||
+    args[13] != "--version-light" {
     @env.exit(3)
   }
   println("nmap-fixture ports=\{args[6]}")

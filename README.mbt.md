@@ -13,7 +13,7 @@ evolving, so use this toolchain or verify compatibility with a newer one.
 ```sh
 moon run --target native cmd/main -- --help
 moon run --target native cmd/main -- 127.0.0.1 -p 1-1024 --all --format jsonl
-moon run --target native cmd/main -- -f targets.txt --exclude 192.0.2.0/28 --rate 100
+moon run --target native cmd/main -- -f targets.txt --scope authorized-scope.txt --rate 100
 moon build --target native --release
 ```
 
@@ -31,7 +31,8 @@ includes `closed`, `timed_out`, and `failed`. Summary is written to stderr.
   IPv6 CIDR expansion is not implemented.
 - Fixed workers bound active connections and reporting. `--concurrency` and
   `--rate` independently control concurrency and starts per second. Rate is
-  conservative at millisecond granularity (0 means unlimited; maximum 1000).
+  conservative at millisecond granularity (default 100; range 1..1000).
+  Default concurrency is 32, with a maximum of 1024.
 - TCP refusal means `closed`; timeouts remain `timed_out`; DNS, routing, and
   resource errors are `failed`. A timeout does not prove a host is offline.
 - SIGINT/SIGTERM cancel workers and close files/sockets. Partial results already
@@ -129,8 +130,8 @@ Matching is ASCII case insensitive. Files are capped at 1 MiB, rule counts at
 256, and names/match strings at 256 characters; duplicate IDs/JSON keys and
 unknown schema versions are rejected. Evidence in rule findings is capped at
 1024 UTF-16 units. Findings identify observed products/services, not confirmed
-vulnerabilities. When detectors are enabled without `--probe`, auto probing is
-selected; explicit probe modes remain available for arbitrary ports.
+vulnerabilities. Detectors require an explicit `--probe` mode; enabling rules
+does not implicitly enable protocol traffic.
 
 Library extensions implement the public `Detector` trait and use `detect` on a
 `ScanResult`. Each detector has a cooperative time budget (`--detector-timeout`,
@@ -141,6 +142,46 @@ detectors are trusted code and must honor this contract and yield to cancellatio
 this is not a sandbox for arbitrary native code. Built-in detectors obey it.
 
 Active vulnerability/authentication checks are not implemented in this baseline.
+
+## Scope and operational safety
+
+Only scan assets you own or have explicit permission to test. By default the
+CLI and library only permit loopback destinations (127.0.0.0/8 and ::1).
+For other destinations, provide `--scope authorized-scope.txt`, containing one
+numeric IPv4/CIDR or individual IPv6 address per line; `#` comments are accepted.
+The scope file replaces the default scope. Hostnames in scope files are rejected.
+The file declares the operator's scope; it is not proof of legal authorization.
+
+Numeric target ranges are checked before scanning. DNS results are checked
+against the numeric allowlist immediately before connecting, and the checked IP
+is used for the connection without resolving again. IPv4-mapped IPv6 addresses
+are canonicalized for scope and IPv4 exclusion checks.
+
+Defaults cap each scan at 256 planned hosts, 65536 worst-case TCP attempts
+(including retries), and a 60-second deadline. `--max-hosts`, `--max-attempts`
+and `--deadline` must be explicitly increased for larger approved tasks. Budget
+checks use compact CIDR arithmetic and run before any TCP connections. Target
+files are limited to 4096 entries; scope/rule files to 1 MiB. Connection starts
+remain rate limited; zero/unlimited rate is rejected. The CLI records configured
+limits to stderr, and result records retain the target and numeric destination.
+
+The attempt budget counts mscan TCP connection attempts. It does not count DNS
+queries, TCP retransmissions or packets within protocol exchanges. Nmap is an
+explicit external handoff: its port-scanning phase receives `--max-rate`,
+`--max-retries 0` and `--host-timeout`, and version detection uses `--version-light`.
+Nmap's internal probes are outside mscan's attempt budget and its rate option
+does not cover every scan phase; the CLI's overall deadline also bounds the
+subprocess. See the [Nmap timing reference](https://nmap.org/book/man-performance.html).
+
+These controls reduce accidental scope expansion and excessive traffic in the
+distributed program. They cannot prevent a user changing the source, running
+multiple processes, or supplying an unrelated executable as `--nmap`. If exposed
+through a service, add authentication, per-user authorization/quotas, audit
+retention, and network egress enforcement outside the scanner process.
+
+Future detection modules should remain non-destructive, explicitly enabled,
+scoped and budgeted. Automatic exploitation, password guessing and concealment
+are outside the current project's feature scope.
 
 ## Library example
 
