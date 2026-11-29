@@ -15,12 +15,14 @@ version = "0.1.0"
 
 readme = "README.mbt.md"
 
-repository = ""
+repository = "https://github.com/OrisGo/mscan"
 
 license = "Apache-2.0"
 
-keywords = [ ]
+keywords = [ "cli", "network", "scanner", "native" ]
 
 preferred_target = "native"
+
+supported_targets = "native"
 
 description = "Native-first asynchronous network discovery CLI"

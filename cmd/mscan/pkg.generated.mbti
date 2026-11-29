@@ -1,5 +1,5 @@
 // Generated using `moon info`, DON'T EDIT IT
-package "OrisGo/mscan/cmd/main"
+package "OrisGo/mscan/cmd/mscan"
 
 // Values
 

@@ -23,7 +23,7 @@ test "options parse targets and resource controls" {
       ["--format", "xml"],
     ] {
     try parse_args(args) catch {
-      @mscan.InputError(_) => ()
+      @scanner.InputError(_) => ()
     } noraise {
       _ => fail("expected invalid options")
     }

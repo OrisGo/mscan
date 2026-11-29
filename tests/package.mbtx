@@ -15,7 +15,7 @@ async fn main {
     None => if @async.platform is Windows { @env.get_env_var("PROCESSOR_ARCHITECTURE").unwrap_or("unknown") }
       else { @process.run("uname", ["-m"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned() }
   }
-  let source = "_build/native/release/build/cmd/main/main.exe"
+  let source = "_build/native/release/build/cmd/mscan/mscan.exe"
   let version = @process.run(source, ["--version"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned()
   let toolchain = @process.run("moon", ["version"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned()
   let revision = @process.run("git", ["rev-parse", "HEAD"], stdout=Collect, accepted_exit_code=code => code == 0).stdout_text().trim().to_owned()

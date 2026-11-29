@@ -31,7 +31,7 @@ async fn main {
       } noraise { socket => { socket.close(); ready = true; break } }
     }
     assert_true(ready)
-    let result = @process.run("_build/native/release/build/cmd/main/main.exe",
+    let result = @process.run("_build/native/release/build/cmd/mscan/mscan.exe",
       ["127.0.0.1", "-p", address.port.to_string(), "--probe", "https", "--format", "jsonl"],
       stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
     let record = @json.parse(result.stdout_text().trim())
@@ -46,11 +46,11 @@ async fn main {
       (["--cert-verify", "--cert-ca-file", certificate], "verified")] {
       let args = ["127.0.0.1", "-p", address.port.to_string(), "--probe", "https", "--format", "jsonl"]
       args.append(extra)
-      let checked = @process.run("_build/native/release/build/cmd/main/main.exe", args, stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
+      let checked = @process.run("_build/native/release/build/cmd/mscan/mscan.exe", args, stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
       let record = @json.parse(checked.stdout_text())
       assert_true(record is { "service": { "certificate": { "verification": { "status": String(actual), .. }, .. }, .. }, .. } && actual == status)
     }
-    let unavailable = @process.run("_build/native/release/build/cmd/main/main.exe",
+    let unavailable = @process.run("_build/native/release/build/cmd/mscan/mscan.exe",
       ["127.0.0.1", "-p", address.port.to_string(), "--probe", "https", "--format", "jsonl", "--openssl", "/nonexistent/mscan-openssl"],
       stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
     assert_true(@json.parse(unavailable.stdout_text()) is { "state": String("open"), "service": {

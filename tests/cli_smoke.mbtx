@@ -9,7 +9,7 @@ import {
 ----
 
 ///|
-let binary = "_build/native/release/build/cmd/main/main.exe"
+let binary = "_build/native/release/build/cmd/mscan/mscan.exe"
 
 ///|
 async fn invoke(args : ArrayView[String]) -> @process.ProcessResult {

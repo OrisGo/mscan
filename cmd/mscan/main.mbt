@@ -25,7 +25,7 @@ async fn main {
       let options = parse_args(args[1:])
       execute(options)
     } catch {
-      @mscan.InputError(message) => {
+      @scanner.InputError(message) => {
         @stdio.stderr.text.write("mscan: \{message}\nUse --help for usage.\n")
         2
       }
@@ -56,17 +56,17 @@ async fn run(options : Options, audit : Audit) -> Int32 {
       if !value.is_empty() {
         targets.push(value.to_owned())
         guard targets.length() <= 4096 else {
-          raise @mscan.InputError("target files exceed 4096 entries")
+          raise @scanner.InputError("target files exceed 4096 entries")
         }
       }
     }
   }
   guard !targets.is_empty() else {
-    raise @mscan.InputError("provide at least one target")
+    raise @scanner.InputError("provide at least one target")
   }
-  let plan = @mscan.TargetPlan::parse(targets, exclude=options.exclude)
+  let plan = @scanner.TargetPlan::parse(targets, exclude=options.exclude)
   let scope = match options.scope_file {
-    None => @mscan.Scope::loopback()
+    None => @scanner.Scope::loopback()
     Some(path) => {
       let entries = []
       for line in read_bounded_text(path, "scope").split("\n") {
@@ -75,18 +75,18 @@ async fn run(options : Options, audit : Audit) -> Int32 {
           entries.push(value.to_owned())
         }
       }
-      @mscan.Scope::parse(entries)
+      @scanner.Scope::parse(entries)
     }
   }
   let excluded = match options.exclude_ports {
     None => []
-    Some(value) => @mscan.parse_ports(value)
+    Some(value) => @scanner.parse_ports(value)
   }
-  let ports = @mscan.parse_ports(options.ports).filter(p => {
+  let ports = @scanner.parse_ports(options.ports).filter(p => {
     !excluded.contains(p)
   })
   guard !ports.is_empty() else {
-    raise @mscan.InputError("all ports are excluded")
+    raise @scanner.InputError("all ports are excluded")
   }
   let preview = plan.preview(
     ports,
@@ -107,12 +107,12 @@ async fn run(options : Options, audit : Audit) -> Int32 {
     @stdio.stdout.text.write(record.stringify() + "\n")
     return 0
   }
-  let detectors : Array[&@mscan.Detector] = []
+  let detectors : Array[&@scanner.Detector] = []
   if options.checks {
-    detectors.push(@mscan.InventoryDetector::new())
+    detectors.push(@scanner.InventoryDetector::new())
   }
   if options.rules is Some(path) {
-    detectors.push(@mscan.RuleSet::parse(read_bounded_text(path, "rule")))
+    detectors.push(@scanner.RuleSet::parse(read_bounded_text(path, "rule")))
   }
   let file = match options.output {
     None => None
@@ -120,7 +120,7 @@ async fn run(options : Options, audit : Audit) -> Int32 {
   }
   defer (if file is Some(file) { file.close() })
   if options.format == "csv" {
-    let header = @mscan.csv_header + "\n"
+    let header = @scanner.csv_header + "\n"
     if file is Some(file) {
       file.text.write(header)
     }
@@ -134,7 +134,7 @@ async fn run(options : Options, audit : Audit) -> Int32 {
   @stdio.stderr.text.write(
     "policy rate=\{options.rate} concurrency=\{options.concurrency} max_hosts=\{options.max_hosts} max_attempts=\{options.max_attempts} deadline_ms=\{options.deadline_ms}\n",
   )
-  let summary = @mscan.scan(
+  let summary = @scanner.scan(
     plan,
     ports,
     concurrency=options.concurrency,
@@ -155,7 +155,7 @@ async fn run(options : Options, audit : Audit) -> Int32 {
     on_result=result => {
       let result = if result.state == Open && !detectors.is_empty() {
         result.with_detection(
-          @mscan.detect(
+          @scanner.detect(
             result,
             detectors,
             timeout_ms=options.detector_timeout_ms,
@@ -256,9 +256,9 @@ async fn read_bounded_text(path : String, kind : String) -> String {
     used += count
   }
   guard used <= 1048576 else {
-    raise @mscan.InputError("\{kind} file exceeds 1 MiB")
+    raise @scanner.InputError("\{kind} file exceeds 1 MiB")
   }
   @utf8.decode(Bytes::from_array(buffer[:used].to_owned())) catch {
-    _ => raise @mscan.InputError("\{kind} file must be UTF-8")
+    _ => raise @scanner.InputError("\{kind} file must be UTF-8")
   }
 }

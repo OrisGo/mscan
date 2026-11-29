@@ -1,5 +1,5 @@
 import {
-  "OrisGo/mscan",
+  "OrisGo/mscan" @scanner,
   "moonbitlang/core/async",
   "moonbitlang/core/async/fs",
   "moonbitlang/core/async/stdio",

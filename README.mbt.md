@@ -20,13 +20,18 @@ successful child exit codes. The CI script has a separate regression test that
 proves a failing child command stops the gate rather than reporting success.
 
 ```sh
-moon run --target native cmd/main -- --help
-moon run --target native cmd/main -- 127.0.0.1 -p 1-1024 --all --format jsonl
-moon run --target native cmd/main -- -f targets.txt --scope authorized-scope.txt --rate 100
+moon run --target native cmd/mscan -- --help
+moon run --target native cmd/mscan -- 127.0.0.1 -p 1-1024 --all --format jsonl
+moon run --target native cmd/mscan -- -f targets.txt --scope authorized-scope.txt --rate 100
 moon build --target native --release
 ```
 
-The release executable is `_build/native/release/build/cmd/main/main.exe`.
+The release executable is `_build/native/release/build/cmd/mscan/mscan.exe`.
+Install the CLI from a local checkout with `moon install ./cmd/mscan`.
+After publishing the module to Mooncakes, install it with
+`moon install OrisGo/mscan/cmd/mscan@0.1.0`.
+The installed command is `mscan` (`mscan.exe` on Windows), placed in
+`~/.moon/bin` by default; ensure that directory is on PATH.
 Use `--output results.jsonl --format jsonl` to also stream results to a new file.
 Existing files are refused. Only open ports are emitted by default; `--all`
 includes `closed`, `timed_out`, and `failed`. Summary is written to stderr.
@@ -148,7 +153,7 @@ The CLI exits 1 if a Nmap subprocess fails. No shell interprets target arguments
 ## Fingerprints and detectors
 
 ```sh
-moon run --target native cmd/main -- 127.0.0.1 -p 8080 --probe http --checks --rules fingerprints/example.json --format jsonl
+moon run --target native cmd/mscan -- 127.0.0.1 -p 8080 --probe http --checks --rules fingerprints/example.json --format jsonl
 ```
 
 `--checks` adds inventory observations (SSH banner, HTTP Server header and TLS

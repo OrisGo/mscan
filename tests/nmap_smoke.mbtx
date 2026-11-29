@@ -33,7 +33,7 @@ async fn main {
       } noraise { socket => { socket.close(); ready = true; break } }
     }
     assert_true(ready)
-    let result = @process.run("_build/native/release/build/cmd/main/main.exe",
+    let result = @process.run("_build/native/release/build/cmd/mscan/mscan.exe",
       ["127.0.0.1", "-p", address.port.to_string(), "--nmap", nmap,
         "--format", "jsonl", "--deadline", "20000"], stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
     assert_true(@json.parse(result.stdout_text()) is { "state": String("open"), .. })

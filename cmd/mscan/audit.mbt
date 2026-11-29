@@ -107,14 +107,14 @@ async fn execute(options : Options) -> Int32 {
       err => {
         let code = match err {
           @async.TimeoutError => 124
-          @mscan.InputError(_) => 2
+          @scanner.InputError(_) => 2
           _ => 1
         }
         audit.write("finished", {
           "exit_code": code,
           "reason": match err {
             @async.TimeoutError => "deadline"
-            @mscan.InputError(_) => "rejected"
+            @scanner.InputError(_) => "rejected"
             _ => "error"
           },
           "error": err.to_string(),
@@ -124,7 +124,7 @@ async fn execute(options : Options) -> Int32 {
           (match err {
             @async.TimeoutError =>
               "global deadline exceeded; partial results retained"
-            @mscan.InputError(message) => message
+            @scanner.InputError(message) => message
             _ => err.to_string()
           }) +
           "\n",

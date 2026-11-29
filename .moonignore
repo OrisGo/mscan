@@ -1,0 +1,13 @@
+# Preserve the generated-output exclusions used by .gitignore.
+.DS_Store
+_build/
+target/
+target
+.mooncakes/
+.moonagent/
+dist/
+
+# Repository workflow notes and application materials are not part of the module.
+AGENTS.md
+P0.md
+项目申请书.md

@@ -11,7 +11,7 @@ priv struct Options {
   mut format : String
   mut output : String?
   mut all : Bool
-  mut probe : @mscan.ProbeMode
+  mut probe : @scanner.ProbeMode
   mut probe_timeout_ms : Int32
   mut max_probe_bytes : Int32
   mut retries : Int32
@@ -39,29 +39,29 @@ fn number(
   flag : String,
   min : Int32,
   max : Int32,
-) -> Int32 raise @mscan.InputError {
+) -> Int32 raise @scanner.InputError {
   let mut value = 0
   guard !text.is_empty() else {
-    raise @mscan.InputError("missing value for \{flag}")
+    raise @scanner.InputError("missing value for \{flag}")
   }
   for c in text {
     guard c is ('0'..<='9') else {
-      raise @mscan.InputError("\{flag} requires a decimal integer")
+      raise @scanner.InputError("\{flag} requires a decimal integer")
     }
     let digit = c.to_int() - 48
     guard value <= (max - digit) / 10 && digit <= max else {
-      raise @mscan.InputError("\{flag} must be in \{min}..\{max}")
+      raise @scanner.InputError("\{flag} must be in \{min}..\{max}")
     }
     value = value * 10 + digit
   }
   guard value >= min else {
-    raise @mscan.InputError("\{flag} must be in \{min}..\{max}")
+    raise @scanner.InputError("\{flag} must be in \{min}..\{max}")
   }
   value
 }
 
 ///|
-fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
+fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
   let options : Options = {
     targets: [],
     files: [],
@@ -120,7 +120,7 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
       continue
     }
     guard index < args.length() else {
-      raise @mscan.InputError("missing value for \{flag}")
+      raise @scanner.InputError("missing value for \{flag}")
     }
     let value = args[index]
     index += 1
@@ -164,7 +164,7 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
           "http" => Http
           "https" => Https
           _ =>
-            raise @mscan.InputError(
+            raise @scanner.InputError(
               "--probe must be auto, banner, http or https",
             )
         }
@@ -174,21 +174,21 @@ fn parse_args(args : ArrayView[String]) -> Options raise @mscan.InputError {
         options.max_probe_bytes = number(value, flag, 1, 1048576)
       "--format" => {
         guard value == "text" || value == "jsonl" || value == "csv" else {
-          raise @mscan.InputError("--format must be text, jsonl or csv")
+          raise @scanner.InputError("--format must be text, jsonl or csv")
         }
         options.format = value
       }
       "-o" | "--output" => options.output = Some(value)
-      _ => raise @mscan.InputError("unknown option: \{flag}")
+      _ => raise @scanner.InputError("unknown option: \{flag}")
     }
   }
   guard (!options.checks && options.rules is None) || options.probe != Disabled else {
-    raise @mscan.InputError(
+    raise @scanner.InputError(
       "--checks/--rules requires an explicit --probe mode",
     )
   }
   guard options.cert_ca_file is None || options.cert_verify else {
-    raise @mscan.InputError("--cert-ca-file requires --cert-verify")
+    raise @scanner.InputError("--cert-ca-file requires --cert-verify")
   }
   options
 }
