@@ -237,8 +237,8 @@ Linux additionally compares `/proc/self/fd` counts after IO warmup. Other platfo
 exercise cleanup without claiming a descriptor-counter measurement.
 
 `moon run --target native tests/nmap_smoke.mbtx` requires a real Nmap installation
-and touches only a temporary loopback fixture. The fixture serves HTTPS through
-the OpenSSL CLI. `MSCAN_NMAP` can select the Nmap executable. `NMAPDIR` may select
+and touches only a temporary loopback fixture. The fixture serves HTTP through
+Python 3. `MSCAN_NMAP` can select the Nmap executable. `NMAPDIR` may select
 separately installed Nmap data files.
 
 After native release build and verification, run

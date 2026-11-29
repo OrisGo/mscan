@@ -16,20 +16,16 @@ async fn main {
   assert_true(version.stdout_text().contains("Nmap version"))
   let directory = @fs.tmpdir(prefix="mscan-nmap-")
   defer @fs.remove(directory, recursive=true)
-  let certificate = directory + "/cert.pem"
-  let key = directory + "/key.pem"
-  ignore(@process.run("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes",
-    "-keyout", key, "-out", certificate, "-days", "1", "-subj", "/CN=localhost",
-    "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
-    stdout=Discard, stderr=Discard, accepted_exit_code=code => code == 0))
+  @fs.write_text(directory + "/index.html", "<title>mscan nmap fixture</title>\n")
   let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   let address = reservation.local_addr()
   reservation.close()
   @async.with_timeout(30000, () => @async.with_task_group(group => {
-    // External TLS fixture: avoid the MoonBit core accept path, which can fail
+    // External HTTP fixture: avoid the MoonBit core accept path, which can fail
     // to set TCP_NODELAY on macOS after a scanner resets its probe connection.
-    let child = @process.spawn(group, "openssl", ["s_server", "-accept", address.to_string(),
-      "-cert", certificate, "-key", key, "-www", "-quiet"], stdout=Discard, stderr=Discard)
+    let child = @process.spawn(group, "python3", ["-m", "http.server",
+      address.port.to_string(), "--bind", "127.0.0.1", "--directory", directory],
+      stdout=Discard, stderr=Discard)
     let mut ready = false
     for _ in 0..<100 {
       try @socket.Tcp::connect(address) catch {
