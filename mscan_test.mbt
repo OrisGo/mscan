@@ -85,7 +85,16 @@ async test "scan detects open and closed loopback ports" {
   )
   assert_eq(summary.completed, 2)
   assert_eq(summary.open, 1)
-  assert_eq(summary.closed, 1)
+  let detail = results
+    .map(r => {
+      r.port.to_string() +
+      ":" +
+      r.state.to_string() +
+      ":" +
+      r.error.unwrap_or("none")
+    })
+    .join(", ")
+  assert_eq(summary.closed, 1, msg="results: " + detail)
   assert_true(
     results.any(r => r.port == open_port && r.state == Open && r.error is None),
   )
