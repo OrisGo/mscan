@@ -44,6 +44,8 @@ includes `closed`, `timed_out`, and `failed`. Summary is written to stderr.
   Default concurrency is 32, with a maximum of 1024.
 - TCP refusal means `closed`; timeouts remain `timed_out`; DNS, routing, and
   resource errors are `failed`. A timeout does not prove a host is offline.
+  On Windows the current async runtime can report a connection to a just-closed
+  loopback port as `timed_out`; a timeout is never rewritten as `closed`.
 - SIGINT/SIGTERM cancel workers and close files/sockets. Partial results already
   written remain available; exit status is 130. Other statuses: 0 completed,
   1 scan/IO error, 2 invalid arguments. Closed/timed-out ports alone return 0.
