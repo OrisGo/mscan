@@ -1,6 +1,7 @@
 ----
 import {
   "moonbitlang/core/async",
+  "moonbitlang/core/async/fs",
   "moonbitlang/core/async/socket",
   "moonbitlang/core/async/process",
   "moonbitlang/core/env",
@@ -13,18 +14,36 @@ async fn main {
   let nmap = @env.get_env_var("MSCAN_NMAP").unwrap_or("nmap")
   let version = @process.run(nmap, ["--version"], stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
   assert_true(version.stdout_text().contains("Nmap version"))
-  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
-  defer server.close()
+  let directory = @fs.tmpdir(prefix="mscan-nmap-")
+  defer @fs.remove(directory, recursive=true)
+  let certificate = directory + "/cert.pem"
+  let key = directory + "/key.pem"
+  ignore(@process.run("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes",
+    "-keyout", key, "-out", certificate, "-days", "1", "-subj", "/CN=localhost",
+    "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"],
+    stdout=Discard, stderr=Discard, accepted_exit_code=code => code == 0))
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let address = reservation.local_addr()
+  reservation.close()
   @async.with_timeout(30000, () => @async.with_task_group(group => {
-    group.spawn_bg(() => server.run_forever(client => {
-      client.write(b"HTTP/1.0 200 OK\r\nServer: mscan-fixture\r\nContent-Length: 0\r\n\r\n")
-    }, allow_failure=true))
+    // External TLS fixture: avoid the MoonBit core accept path, which can fail
+    // to set TCP_NODELAY on macOS after a scanner resets its probe connection.
+    let child = @process.spawn(group, "openssl", ["s_server", "-accept", address.to_string(),
+      "-cert", certificate, "-key", key, "-www", "-quiet"], stdout=Discard, stderr=Discard)
+    let mut ready = false
+    for _ in 0..<100 {
+      try @socket.Tcp::connect(address) catch {
+        _ => @async.sleep(10)
+      } noraise { socket => { socket.close(); ready = true; break } }
+    }
+    assert_true(ready)
     let result = @process.run("_build/native/release/build/cmd/main/main.exe",
-      ["127.0.0.1", "-p", server.local_addr().port.to_string(), "--nmap", nmap,
+      ["127.0.0.1", "-p", address.port.to_string(), "--nmap", nmap,
         "--format", "jsonl", "--deadline", "20000"], stdout=Collect, stderr=Collect, accepted_exit_code=code => code == 0)
     assert_true(@json.parse(result.stdout_text()) is { "state": String("open"), .. })
     assert_true(result.stderr_text().contains("Nmap done:"))
-    assert_true(result.stderr_text().contains(server.local_addr().port.to_string() + "/tcp"))
+    assert_true(result.stderr_text().contains(address.port.to_string() + "/tcp"))
+    child.cancel()
     group.return_immediately()
   }))
   println("Real Nmap loopback integration passed: " + version.stdout_text().split("\n").next().unwrap().to_owned())
