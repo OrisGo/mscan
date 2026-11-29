@@ -44,6 +44,8 @@ includes `closed`, `timed_out`, and `failed`. Summary is written to stderr.
   Default concurrency is 32, with a maximum of 1024.
 - TCP refusal means `closed`; timeouts remain `timed_out`; DNS, routing, and
   resource errors are `failed`. A timeout does not prove a host is offline.
+  On Windows the current async runtime can report a connection to a just-closed
+  loopback port as `timed_out`; a timeout is never rewritten as `closed`.
 - SIGINT/SIGTERM cancel workers and close files/sockets. Partial results already
   written remain available; exit status is 130. Other statuses: 0 completed,
   1 scan/IO error, 2 invalid arguments. Closed/timed-out ports alone return 0.
@@ -237,8 +239,9 @@ Linux additionally compares `/proc/self/fd` counts after IO warmup. Other platfo
 exercise cleanup without claiming a descriptor-counter measurement.
 
 `moon run --target native tests/nmap_smoke.mbtx` requires a real Nmap installation
-and touches only a temporary loopback fixture. `MSCAN_NMAP` can select its
-executable. `NMAPDIR` may select separately installed Nmap data files.
+and touches only a temporary loopback fixture. The fixture serves HTTP through
+Python 3. `MSCAN_NMAP` can select the Nmap executable. `NMAPDIR` may select
+separately installed Nmap data files.
 
 After native release build and verification, run
 `moon run --target native tests/package.mbtx`. Archives in `dist/` include the

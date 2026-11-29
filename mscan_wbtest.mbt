@@ -9,6 +9,22 @@ async test "timeouts and resource failures never become closed ports" {
 }
 
 ///|
+test "Winsock refusal and timeout codes map to closed and timed out" {
+  assert_eq(
+    classify(@os_error.OsError::from_errno(10061, context="fixture")),
+    Closed,
+  )
+  assert_eq(
+    classify(@os_error.OsError::from_errno(10060, context="fixture")),
+    TimedOut,
+  )
+  assert_eq(
+    classify(@os_error.OsError::from_errno(10065, context="fixture")),
+    Failed,
+  )
+}
+
+///|
 test "JSONL state and escaping are stable" {
   let result : ScanResult = {
     target: "example.com",

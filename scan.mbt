@@ -44,10 +44,22 @@ async fn RateGate::wait(self : RateGate) -> Unit {
 }
 
 ///|
+/// Winsock reports a refused TCP connect as `WSAECONNREFUSED` and an OS-level
+/// connect timeout as `WSAETIMEDOUT`. The current MoonBit core errno table only
+/// maps the Win32 `ERROR_CONNECTION_REFUSED` form, so recognize the Winsock
+/// codes directly. Neither value can collide with a Unix errno.
+const WSAECONNREFUSED : Int32 = 10061
+
+///|
+const WSAETIMEDOUT : Int32 = 10060
+
+///|
 fn classify(error : Error) -> PortState {
   match error {
     @async.TimeoutError => TimedOut
     @os_error.OsError(ConnectionRefused, ..) => Closed
+    @os_error.OsError(_, raw_code~, ..) if raw_code == WSAECONNREFUSED => Closed
+    @os_error.OsError(_, raw_code~, ..) if raw_code == WSAETIMEDOUT => TimedOut
     _ => Failed
   }
 }
