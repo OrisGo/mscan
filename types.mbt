@@ -5,6 +5,12 @@ pub(all) suberror InputError {
 }
 
 ///|
+pub impl Show for InputError with fn output(self, logger) {
+  let InputError(message) = self
+  logger.write_string(message)
+}
+
+///|
 #derive(Debug, Eq)
 pub(all) enum PortState {
   Open

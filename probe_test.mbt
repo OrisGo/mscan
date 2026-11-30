@@ -89,6 +89,33 @@ async test "HTTP evidence includes title and headers without redirecting" {
 }
 
 ///|
+async test "truncated final chunk reports the HTTP error in JSON" {
+  let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  defer server.close()
+  @async.with_task_group(group => {
+    group.spawn_bg(() => {
+      let client = server.accept()
+      defer client.close()
+      ignore(client.read())
+      client.write(
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n",
+      )
+    })
+    let summary = @mscan.scan(
+      @mscan.TargetPlan::parse(["127.0.0.1"]),
+      [server.local_addr().port.to_int()],
+      probe=Http,
+      on_result=r => {
+        assert_true(
+          r.to_json() is { "probe_error": String("incomplete HTTP body"), .. },
+        )
+      },
+    )
+    assert_eq(summary.open, 1)
+  })
+}
+
+///|
 async test "silent open port remains open when probing times out" {
   let server = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   defer server.close()

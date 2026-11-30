@@ -149,7 +149,9 @@ fn http_chunks(bytes : BytesView, limit : Int32) -> HttpBody raise InputError {
     let size = hex_number(line.split(";").next().unwrap().trim(), 2147483647)
     offset = end + 2
     if size == 0 {
-      let complete = bytes[offset:offset + 2] == b"\r\n" ||
+      let complete = (
+          bytes.length() - offset >= 2 && bytes[offset:offset + 2] == b"\r\n"
+        ) ||
         find_bytes(bytes, b"\r\n\r\n", start=offset) is Some(_)
       return { data: Bytes::from_array(output), complete, }
     }

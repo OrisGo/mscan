@@ -17,6 +17,8 @@ test "HTTP framing rejects ambiguous lengths and malformed chunks" {
     _ => fail("expected invalid chunk delimiter")
   }
   assert_false(http_chunks(b"10\r\nabc", 100).complete)
+  assert_false(http_chunks(b"0\r\n\r", 100).complete)
+  assert_true(http_chunks(b"0\r\n\r\n", 100).complete)
 }
 
 ///|

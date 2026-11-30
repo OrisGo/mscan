@@ -22,6 +22,7 @@ pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms
 pub(all) suberror InputError {
   InputError(String)
 }
+pub impl Show for InputError
 
 // Types and methods
 #derive(@debug.Debug, @json.ToJson)
