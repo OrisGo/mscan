@@ -29,7 +29,7 @@ moon build --target native --release
 The release executable is `_build/native/release/build/cmd/mscan/mscan.exe`.
 Install the CLI from a local checkout with `moon install ./cmd/mscan`.
 After publishing the module to Mooncakes, install it with
-`moon install OrisGo/mscan/cmd/mscan@0.1.0`.
+`moon install OrisGo/mscan/cmd/mscan@0.1.1`.
 The installed command is `mscan` (`mscan.exe` on Windows), placed in
 `~/.moon/bin` by default; ensure that directory is on PATH.
 Use `--output results.jsonl --format jsonl` to also stream results to a new file.

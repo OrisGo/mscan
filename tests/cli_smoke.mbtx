@@ -19,7 +19,7 @@ async fn invoke(args : ArrayView[String]) -> @process.ProcessResult {
 ///|
 async fn main {
   assert_true(invoke(["--help"]).stdout_text().contains("Usage:"))
-  assert_eq(invoke(["--version"]).stdout_text(), "mscan 0.1.0\n")
+  assert_eq(invoke(["--version"]).stdout_text(), "mscan 0.1.1\n")
   assert_eq(invoke(["localhost", "-p", "0"]).exit_code, 2)
   assert_eq(invoke(["localhost", "--concurrency", "0"]).exit_code, 2)
   assert_eq(invoke(["192.0.2.1", "-p", "80"]).exit_code, 2)

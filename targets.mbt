@@ -151,12 +151,27 @@ pub fn TargetPlan::parse(
     }
   }
   let excluded_ranges = normalize(excluded_ranges)
-  {
+  let plan : TargetPlan = {
     ranges: subtract(normalize(ranges), excluded_ranges),
-    hosts: hosts.iter().filter(h => !excluded_hosts.contains(h)).collect(),
+    hosts: [],
     excluded_ranges,
     excluded_hosts,
   }
+  for host in hosts {
+    if excluded_hosts.contains(host) {
+      continue
+    }
+    // DNS names stay in the plan until their resolved IP can be checked.
+    let excluded = try @socket.IpAddr::parse(host) catch {
+      _ => false
+    } noraise {
+      ip => plan.excludes(ip)
+    }
+    if !excluded {
+      plan.hosts.push(host)
+    }
+  }
+  plan
 }
 
 ///|

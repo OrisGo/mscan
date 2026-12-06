@@ -19,7 +19,7 @@ async fn main {
         return 0
       }
       if args.length() == 2 && args[1] == "--version" {
-        @stdio.stdout.text.write("mscan 0.1.0\n")
+        @stdio.stdout.text.write("mscan 0.1.1\n")
         return 0
       }
       let options = parse_args(args[1:])
