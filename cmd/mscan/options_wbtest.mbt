@@ -68,6 +68,29 @@ test "defaults bound traffic and disable active probing" {
 }
 
 ///|
+test "audit policy records canonical probe and effective scan settings" {
+  let policy = parse_args([
+    "localhost", "--probe=http", "--timeout=500", "--probe-timeout=700", "--max-probe-bytes=2048",
+    "--checks", "--retries=2", "--retry-delay=25",
+  ]).policy()
+  assert_true(
+    policy
+    is {
+      "probe": String("http"),
+      "timeout_ms": Number(500, ..),
+      "probe_timeout_ms": Number(700, ..),
+      "max_probe_bytes": Number(2048, ..),
+      "retries": Number(2, ..),
+      "retry_delay_ms": Number(25, ..),
+      "checks": True,
+      "detector_timeout_ms": Number(100, ..),
+      "max_findings": Number(32, ..),
+      ..
+    },
+  )
+}
+
+///|
 test "Nmap port lists are sorted and deduplicated" {
   assert_eq(sorted_unique_ports([443, 80, 443, 80]), [80, 443])
 }

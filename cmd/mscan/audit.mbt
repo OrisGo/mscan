@@ -68,25 +68,51 @@ fn self_unix_ms() -> Json {
 }
 
 ///|
+fn probe_name(mode : @scanner.ProbeMode) -> String {
+  match mode {
+    Disabled => "disabled"
+    Auto => "auto"
+    Banner => "banner"
+    Http => "http"
+    Https => "https"
+  }
+}
+
+///|
 fn Options::policy(self : Options) -> Json {
   {
     "rate": self.rate,
     "concurrency": self.concurrency,
+    "timeout_ms": self.timeout_ms,
     "max_hosts": self.max_hosts,
     "max_attempts": self.max_attempts,
     "deadline_ms": self.deadline_ms,
     "retries": self.retries,
-    "probe": "\{Repr(self.probe)}",
+    "retry_delay_ms": self.retry_delay_ms,
+    "probe": probe_name(self.probe),
+    "probe_timeout_ms": self.probe_timeout_ms,
+    "max_probe_bytes": self.max_probe_bytes,
+    "detector_timeout_ms": self.detector_timeout_ms,
+    "max_findings": self.max_findings,
+    "checks": self.checks,
+    "rules": match self.rules {
+      Some(path) => Json::string(path)
+      None => Json::null()
+    },
     "scope_file": match self.scope_file {
       Some(path) => Json::string(path)
       None => Json::null()
     },
     "nmap_enabled": self.nmap is Some(_),
+    "format": self.format,
+    "all": self.all,
+    "progress_ms": self.progress_ms,
     "certificate_verification": self.cert_verify,
     "certificate_trust_file": match self.cert_ca_file {
       Some(path) => Json::string(path)
       None => Json::null()
     },
+    "openssl": self.openssl,
   }
 }
 
