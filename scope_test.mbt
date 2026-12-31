@@ -16,6 +16,22 @@ test "scope defaults to loopback and canonicalizes mapped IPv6" {
 }
 
 ///|
+test "scope handles disjoint sorted range boundaries" {
+  let scope = @mscan.Scope::parse([
+    "192.0.2.0/25", "192.0.2.129/32", "198.51.100.0/24",
+  ])
+  assert_true(scope.contains("192.0.2.0"))
+  assert_true(scope.contains("192.0.2.127"))
+  assert_false(scope.contains("192.0.2.128"))
+  assert_true(scope.contains("192.0.2.129"))
+  assert_false(scope.contains("192.0.2.130"))
+  assert_false(scope.contains("198.51.99.255"))
+  assert_true(scope.contains("198.51.100.0"))
+  assert_true(scope.contains("198.51.100.255"))
+  assert_false(scope.contains("198.51.101.0"))
+}
+
+///|
 async test "scan refuses out-of-scope numeric destinations before reporting" {
   for host in ["192.0.2.1", "::ffff:192.0.2.1"] {
     try

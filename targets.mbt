@@ -5,6 +5,24 @@ priv struct IpRange {
 }
 
 ///|
+fn ranges_contain(ranges : Array[IpRange], value : Int64) -> Bool {
+  let mut low = 0
+  let mut high = ranges.length()
+  while low < high {
+    let middle = low + (high - low) / 2
+    let range = ranges[middle]
+    if value < range.first {
+      high = middle
+    } else if value > range.last {
+      low = middle + 1
+    } else {
+      return true
+    }
+  }
+  false
+}
+
+///|
 /// A compact target plan. CIDRs are normalized, merged and excluded before iteration.
 struct TargetPlan {
   ranges : Array[IpRange]
@@ -207,15 +225,20 @@ pub fn TargetPlan::hosts(self : TargetPlan) -> Iter[String] {
 
 ///|
 fn TargetPlan::excludes(self : TargetPlan, ip : @socket.IpAddr) -> Bool {
-  if self.excluded_hosts.contains(ip.to_string()) {
-    return true
-  }
   match canonical_ip(ip) {
-    Ipv4(value) =>
-      self.excluded_ranges.any(r => {
-        let value = value.to_int64()
-        r.first <= value && value <= r.last
-      })
-    _ => false
+    Ipv4(value) => {
+      if ranges_contain(self.excluded_ranges, value.to_int64()) {
+        return true
+      }
+      match ip {
+        Ipv4(_) => false
+        _ =>
+          !self.excluded_hosts.is_empty() &&
+          self.excluded_hosts.contains(ip.to_string())
+      }
+    }
+    _ =>
+      !self.excluded_hosts.is_empty() &&
+      self.excluded_hosts.contains(ip.to_string())
   }
 }

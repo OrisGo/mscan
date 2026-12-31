@@ -3,13 +3,24 @@ priv struct JobCursor {
   hosts : Iter[String]
   ports : Array[Int32]
   mut host : String?
+  mut host_ip : @socket.IpAddr?
   mut port_index : Int32
 }
 
 ///|
-fn JobCursor::next(self : JobCursor) -> (String, Int32)? {
+fn JobCursor::next(self : JobCursor) -> (String, @socket.IpAddr?, Int32)? {
   if self.host is None || self.port_index == self.ports.length() {
-    self.host = self.hosts.next()
+    let next_host = self.hosts.next()
+    self.host = next_host
+    self.host_ip = match next_host {
+      Some(host) =>
+        try @socket.IpAddr::parse(host) catch {
+          _ => None
+        } noraise {
+          ip => Some(ip)
+        }
+      None => None
+    }
     self.port_index = 0
   }
   match self.host {
@@ -17,7 +28,7 @@ fn JobCursor::next(self : JobCursor) -> (String, Int32)? {
     Some(host) => {
       let port = self.ports[self.port_index]
       self.port_index += 1
-      Some((host, port))
+      Some((host, self.host_ip, port))
     }
   }
 }
@@ -176,6 +187,7 @@ pub async fn scan(
     hosts: targets.hosts(),
     ports: ports.to_owned(),
     host: None,
+    host_ip: None,
     port_index: 0,
   }
   let gate : RateGate = {
@@ -190,10 +202,11 @@ pub async fn scan(
     @async.with_task_group(group => {
       for _ in 0..<concurrency {
         group.spawn_bg(() => {
-          while cursor.next() is Some((host, port)) {
+          while cursor.next() is Some((host, host_ip, port)) {
             let start = @async.now()
-            let ip = @socket.IpAddr::parse(host) catch {
-              _ => {
+            let ip = match host_ip {
+              Some(ip) => ip
+              None => {
                 let lookup = match resolved.get(host) {
                   Some(cached) => cached
                   None => {

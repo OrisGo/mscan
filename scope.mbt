@@ -64,10 +64,7 @@ pub fn Scope::loopback() -> Scope {
 ///|
 fn Scope::allows(self : Scope, ip : @socket.IpAddr) -> Bool {
   match canonical_ip(ip) {
-    Ipv4(value) =>
-      self.ranges.any(r => {
-        r.first <= value.to_int64() && value.to_int64() <= r.last
-      })
+    Ipv4(value) => ranges_contain(self.ranges, value.to_int64())
     ip => self.ipv6.contains(ip)
   }
 }
