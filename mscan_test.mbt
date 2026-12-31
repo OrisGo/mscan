@@ -27,6 +27,24 @@ test "CIDR normalization, overlap and range subtraction" {
 }
 
 ///|
+test "IPv6 CIDR inputs report the unsupported feature explicitly" {
+  for target in ["::1/64", "[::1]/128"] {
+    try @mscan.TargetPlan::parse([target]) catch {
+      @mscan.InputError(message) =>
+        assert_true(message.contains("IPv6 CIDR"), msg=message)
+    } noraise {
+      _ => fail("expected IPv6 CIDR rejection")
+    }
+  }
+  try @mscan.Scope::parse(["::1/64"]) catch {
+    @mscan.InputError(message) =>
+      assert_true(message.contains("IPv6 CIDR"), msg=message)
+  } noraise {
+    _ => fail("expected IPv6 CIDR scope rejection")
+  }
+}
+
+///|
 test "huge CIDRs stay lazy, including boundary addresses" {
   let plan = @mscan.TargetPlan::parse(["0.0.0.0/0"])
   assert_eq(plan.hosts().take(3).collect(), ["0.0.0.0", "0.0.0.1", "0.0.0.2"])

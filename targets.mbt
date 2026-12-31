@@ -49,6 +49,11 @@ fn range_of(text : StringView) -> IpRange? raise InputError {
     guard parts.length() == 2 else {
       raise InputError("invalid IPv4 CIDR: \{text}")
     }
+    guard !parts[0].contains(":") else {
+      raise InputError(
+        "IPv6 CIDR expansion is not implemented; list individual IPv6 addresses: \{text}",
+      )
+    }
     let ip = ipv4(parts[0])
     let prefix = decimal(parts[1], 32)
     let size = 1L << (32 - prefix)
