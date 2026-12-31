@@ -54,6 +54,16 @@ test "Nmap uses explicit argument boundaries and IPv6 mode" {
 }
 
 ///|
+test "excluded ports filtering handles the full port range" {
+  assert_eq(filter_excluded_ports([1, 2, 65535], Some("1-2")), [65535])
+  assert_eq(
+    filter_excluded_ports(@scanner.parse_ports("1-65535"), Some("1-65534")),
+    [65535],
+  )
+  assert_eq(filter_excluded_ports([80, 443], None), [80, 443])
+}
+
+///|
 test "progress defaults on, zero disables and help is grouped" {
   assert_eq(parse_args(["localhost"]).progress_ms, 1000)
   assert_eq(parse_args(["localhost", "--progress", "0"]).progress_ms, 0)

@@ -78,13 +78,10 @@ async fn run(options : Options, audit : Audit) -> Int32 {
       @scanner.Scope::parse(entries)
     }
   }
-  let excluded = match options.exclude_ports {
-    None => []
-    Some(value) => @scanner.parse_ports(value)
-  }
-  let ports = @scanner.parse_ports(options.ports).filter(p => {
-    !excluded.contains(p)
-  })
+  let ports = filter_excluded_ports(
+    @scanner.parse_ports(options.ports),
+    options.exclude_ports,
+  )
   guard !ports.is_empty() else {
     raise @scanner.InputError("all ports are excluded")
   }
@@ -263,6 +260,20 @@ async fn run(options : Options, audit : Audit) -> Int32 {
   } else {
     0
   }
+}
+
+///|
+fn filter_excluded_ports(
+  ports : Array[Int32],
+  excluded_text : String?,
+) -> Array[Int32] raise @scanner.InputError {
+  let excluded = FixedArray::make(65536, false)
+  if excluded_text is Some(value) {
+    for port in @scanner.parse_ports(value) {
+      excluded[port] = true
+    }
+  }
+  ports.filter(port => !excluded[port])
 }
 
 ///|
