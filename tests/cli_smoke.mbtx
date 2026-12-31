@@ -23,6 +23,8 @@ async fn main {
   assert_true(help_text.contains("Examples:"))
   assert_true(help_text.contains("--progress MS"))
   assert_eq(invoke(["--version"]).stdout_text(), "mscan 0.1.1\n")
+  assert_eq(invoke(["--version", "-p", "80"]).stdout_text(), "mscan 0.1.1\n")
+  assert_eq(invoke(["--version", "-p", "80"]).exit_code, 0)
   assert_eq(invoke(["localhost", "-p", "0"]).exit_code, 2)
   assert_eq(invoke(["localhost", "--concurrency", "0"]).exit_code, 2)
   let out_of_scope = invoke(["192.0.2.1", "-p", "80"])

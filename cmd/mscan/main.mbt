@@ -18,7 +18,7 @@ async fn main {
         @stdio.stdout.text.write(help + "\n")
         return 0
       }
-      if args.length() == 2 && args[1] == "--version" {
+      if args.iter().any(a => a == "--version") {
         @stdio.stdout.text.write("mscan 0.1.1\n")
         return 0
       }

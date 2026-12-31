@@ -31,6 +31,32 @@ test "options parse targets and resource controls" {
 }
 
 ///|
+test "options accept --flag=value and attached short values" {
+  let options = parse_args([
+    "--target=localhost,::1", "-p80-81", "-c4", "-t500", "--rate=50", "--format=jsonl",
+    "--all", "--probe=http", "--checks", "-oout.jsonl", "--deadline=2000",
+  ])
+  assert_eq(options.targets, ["localhost", "::1"])
+  assert_eq(options.ports, "80-81")
+  assert_eq(options.concurrency, 4)
+  assert_eq(options.timeout_ms, 500)
+  assert_eq(options.rate, 50)
+  assert_eq(options.format, "jsonl")
+  assert_true(options.all)
+  assert_eq(options.probe, Http)
+  assert_true(options.checks)
+  assert_eq(options.output, Some("out.jsonl"))
+  assert_eq(options.deadline_ms, 2000)
+  for args in [["--all=yes"], ["--cert-verify=1"], ["--rate="], ["-p"]] {
+    try parse_args(args) catch {
+      @scanner.InputError(_) => ()
+    } noraise {
+      _ => fail("expected invalid option syntax")
+    }
+  }
+}
+
+///|
 test "defaults bound traffic and disable active probing" {
   let options = parse_args(["localhost"])
   assert_eq(options.rate, 100)

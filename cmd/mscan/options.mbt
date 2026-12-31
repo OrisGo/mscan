@@ -61,6 +61,29 @@ fn number(
 }
 
 ///|
+fn split_option(flag : String) -> (String, String?) {
+  if flag.has_prefix("--") {
+    match flag.split_once("=") {
+      Some((name, value)) => (name.to_owned(), Some(value.to_owned()))
+      None => (flag, None)
+    }
+  } else if flag.length() > 2 &&
+    flag.has_prefix("-") &&
+    (
+      flag.has_prefix("-a") ||
+      flag.has_prefix("-f") ||
+      flag.has_prefix("-p") ||
+      flag.has_prefix("-c") ||
+      flag.has_prefix("-t") ||
+      flag.has_prefix("-o")
+    ) {
+    (flag[:2].to_owned(), Some(flag[2:].to_owned()))
+  } else {
+    (flag, None)
+  }
+}
+
+///|
 fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
   let options : Options = {
     targets: [],
@@ -97,21 +120,34 @@ fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
   }
   let mut index = 0
   while index < args.length() {
-    let flag = args[index]
+    let raw_flag = args[index]
     index += 1
+    let (flag, inline) = split_option(raw_flag)
     if flag == "--cert-verify" {
+      guard inline is None else {
+        raise @scanner.InputError("\{flag} does not take a value")
+      }
       options.cert_verify = true
       continue
     }
     if flag == "--dry-run" {
+      guard inline is None else {
+        raise @scanner.InputError("\{flag} does not take a value")
+      }
       options.dry_run = true
       continue
     }
     if flag == "--checks" {
+      guard inline is None else {
+        raise @scanner.InputError("\{flag} does not take a value")
+      }
       options.checks = true
       continue
     }
     if flag == "--all" {
+      guard inline is None else {
+        raise @scanner.InputError("\{flag} does not take a value")
+      }
       options.all = true
       continue
     }
@@ -119,11 +155,17 @@ fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
       options.targets.push(flag)
       continue
     }
-    guard index < args.length() else {
-      raise @scanner.InputError("missing value for \{flag}")
+    let value = match inline {
+      Some(value) => value
+      None => {
+        guard index < args.length() else {
+          raise @scanner.InputError("missing value for \{flag}")
+        }
+        let value = args[index]
+        index += 1
+        value
+      }
     }
-    let value = args[index]
-    index += 1
     match flag {
       "-a" | "--target" =>
         for host in value.split(",") {
