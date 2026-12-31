@@ -1,4 +1,12 @@
 ///|
+fn sorted_unique_ports(ports : ArrayView[Int32]) -> Array[Int32] {
+  let result = ports.to_owned()
+  result.sort()
+  result.dedup()
+  result
+}
+
+///|
 fn nmap_args(
   address : String,
   ports : ArrayView[Int32],

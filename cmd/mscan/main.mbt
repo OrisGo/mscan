@@ -230,28 +230,33 @@ async fn run(options : Options, audit : Audit) -> Int32 {
     "failed": Json::number(summary.failed.to_double()),
   })
   if options.nmap is Some(program) {
-    for address, ports in discovered {
-      // Bound argv size on systems with per-argument length limits.
-      for start = 0; start < ports.length(); start = start + 1000 {
-        audit.write("nmap_started", {
-          "address": address,
-          "ports": ports[start:Int32::min(start + 1000, ports.length())],
-        })
-        ignore(
-          @process.run(
-            program,
-            nmap_args(
-              address,
-              ports[start:Int32::min(start + 1000, ports.length())],
-              rate=options.rate,
-              deadline_ms=options.deadline_ms,
+    if discovered.is_empty() {
+      @stdio.stderr.text.write("nmap skipped: no open ports discovered\n")
+    } else {
+      for address, ports in discovered {
+        let ports = sorted_unique_ports(ports)
+        // Bound argv size on systems with per-argument length limits.
+        for start = 0; start < ports.length(); start = start + 1000 {
+          audit.write("nmap_started", {
+            "address": address,
+            "ports": ports[start:Int32::min(start + 1000, ports.length())],
+          })
+          ignore(
+            @process.run(
+              program,
+              nmap_args(
+                address,
+                ports[start:Int32::min(start + 1000, ports.length())],
+                rate=options.rate,
+                deadline_ms=options.deadline_ms,
+              ),
+              stdout=Stderr,
+              stderr=Stderr,
+              cancel_handler=@process.hard_cancel(),
+              accepted_exit_code=code => code == 0,
             ),
-            stdout=Stderr,
-            stderr=Stderr,
-            cancel_handler=@process.hard_cancel(),
-            accepted_exit_code=code => code == 0,
-          ),
-        )
+          )
+        }
       }
     }
   }

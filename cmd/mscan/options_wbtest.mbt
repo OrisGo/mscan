@@ -68,6 +68,11 @@ test "defaults bound traffic and disable active probing" {
 }
 
 ///|
+test "Nmap port lists are sorted and deduplicated" {
+  assert_eq(sorted_unique_ports([443, 80, 443, 80]), [80, 443])
+}
+
+///|
 test "Nmap uses explicit argument boundaries and IPv6 mode" {
   assert_eq(nmap_args("127.0.0.1", [80, 443]), [
     "-sT", "-sV", "-Pn", "-n", "-p", "80,443", "--max-rate", "100", "--max-retries",

@@ -81,6 +81,10 @@ async fn main {
   assert_eq(excluded.stdout_text(), "")
   assert_true(excluded.stderr_text().contains("completed=0"))
   assert_true(excluded.stderr_text().contains("no open ports found"))
+  let skipped_nmap = invoke(["127.0.0.1", "-p", port, "--exclude", "127.0.0.0/8", "--nmap",
+    "_build/native/release/build/tests/nmap_fixture/nmap_fixture.exe"])
+  assert_eq(skipped_nmap.exit_code, 0)
+  assert_true(skipped_nmap.stderr_text().contains("nmap skipped: no open ports discovered"))
   assert_eq(invoke(["127.0.0.1", "-p", port, "--progress", "0"]).exit_code, 0)
   let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
   let closed_port = reservation.local_addr().port.to_string()
