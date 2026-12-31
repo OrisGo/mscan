@@ -205,17 +205,41 @@ async fn probe_connection(
       } else {
         let buffer = FixedArray::make(max_bytes, b'\x00')
         let mut used = 0
+        let mut newline_seen = false
+        errdefer (if used > 0 {
+          found = Some(
+            parse_banner(
+              Bytes::from_array(buffer[:used].to_owned()),
+              used == max_bytes,
+            ),
+          )
+        })
         while used < max_bytes {
           let count = socket.read_into(buffer.mut_view(start=used))
           if count == 0 {
             break
           }
+          let previous = used
           used += count
-          let bytes = Bytes::from_array(buffer[:used].to_owned())
-          found = Some(parse_banner(bytes, used == max_bytes))
-          if bytes.iter().any(b => b == b'\n') {
+          if !newline_seen {
+            for i in previous..<used {
+              if buffer[i] == b'\n' {
+                newline_seen = true
+                break
+              }
+            }
+          }
+          if newline_seen {
             break
           }
+        }
+        if used > 0 {
+          found = Some(
+            parse_banner(
+              Bytes::from_array(buffer[:used].to_owned()),
+              used == max_bytes,
+            ),
+          )
         }
       }
     })
