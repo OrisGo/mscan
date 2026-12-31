@@ -78,6 +78,22 @@ fn parse_certificate_metadata(
 }
 
 ///|
+fn encode_pem(der : Bytes) -> String {
+  let encoded = @base64.encode(der)
+  let output = StringBuilder()
+  output.write_string("-----BEGIN CERTIFICATE-----\n")
+  let mut offset = 0
+  while offset < encoded.length() {
+    let end = Int32::min(offset + 64, encoded.length())
+    output.write_string(encoded[offset:end].to_owned())
+    output.write_char('\n')
+    offset = end
+  }
+  output.write_string("-----END CERTIFICATE-----\n")
+  output.to_string()
+}
+
+///|
 /// Parse a collected leaf certificate and optionally verify it offline with
 /// OpenSSL 3+. No chain fetching, OCSP, CRL downloads or additional TLS connections.
 /// The verification scope is leaf-only, not the server-supplied full chain.
@@ -119,16 +135,11 @@ pub async fn inspect_certificate(
   }
   if verify {
     let pem = directory + "/leaf.pem"
-    ignore(
-      @process.run(
-        openssl,
-        ["x509", "-inform", "DER", "-in", input, "-outform", "PEM", "-out", pem],
-        stdin=Empty,
-        stdout=Discard,
-        stderr=Collect,
-        cancel_handler=@process.hard_cancel(),
-        accepted_exit_code=code => code == 0,
-      ),
+    @fs.write_binary(
+      pem,
+      @utf8.encode(encode_pem(der)),
+      create_mode=CreateNew,
+      permission=0o600,
     )
     let args = ["verify", "-purpose", "sslserver"]
     if ca_file is Some(path) {
