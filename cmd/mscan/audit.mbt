@@ -41,6 +41,11 @@ async fn Audit::start(options : Options) -> Audit {
 }
 
 ///|
+fn Audit::enabled(self : Audit) -> Bool {
+  self.file is Some(_)
+}
+
+///|
 async fn Audit::write(self : Audit, event : String, data : Json) -> Unit {
   if self.file is Some(file) {
     let record : Json = {

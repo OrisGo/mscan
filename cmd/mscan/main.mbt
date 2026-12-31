@@ -165,7 +165,9 @@ async fn run(options : Options, audit : Audit) -> Int32 {
       } else {
         result
       }
-      audit.write("result", result.to_json())
+      if audit.enabled() {
+        audit.write("result", result.to_json())
+      }
       completed += 1
       if result.state == Open {
         open += 1
