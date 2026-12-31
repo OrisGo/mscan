@@ -52,3 +52,22 @@ test "Nmap uses explicit argument boundaries and IPv6 mode" {
     "0", "--host-timeout", "60000ms", "--version-light", "-6", "::1",
   ])
 }
+
+///|
+test "progress defaults on, zero disables and help is grouped" {
+  assert_eq(parse_args(["localhost"]).progress_ms, 1000)
+  assert_eq(parse_args(["localhost", "--progress", "0"]).progress_ms, 0)
+  for
+    section in [
+      "Usage:", "Targets:", "Scan control:", "Service discovery:", "Detection:",
+      "Output:", "Safety and budgets:", "Examples:",
+    ] {
+    assert_true(help.contains(section), msg=section)
+  }
+  try parse_args(["localhost", "--checks"]) catch {
+    @scanner.InputError(message) =>
+      assert_true(message.contains("auto, banner, http or https"), msg=message)
+  } noraise {
+    _ => fail("expected --checks without --probe to fail")
+  }
+}

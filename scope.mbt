@@ -1,9 +1,9 @@
 ///|
 /// Numeric allowlist checked against the actual destination before connecting.
 /// Hostnames are deliberately not permitted as scope entries.
-pub struct Scope {
-  priv ranges : Array[IpRange]
-  priv ipv6 : Set[@socket.IpAddr]
+struct Scope {
+  ranges : Array[IpRange]
+  ipv6 : Set[@socket.IpAddr]
 }
 
 ///|
@@ -96,7 +96,7 @@ fn TargetPlan::validate_limits(
       allowed.first <= range.first && range.last <= allowed.last
     }) else {
       raise InputError(
-        "target range is outside scope; provide an authorized numeric scope file",
+        "target range is outside scope; the default allows loopback only (use --scope FILE with an authorized numeric allowlist)",
       )
     }
   }
@@ -106,7 +106,9 @@ fn TargetPlan::validate_limits(
     } noraise {
       ip =>
         if !scope.allows(ip) {
-          raise InputError("target is outside scope: \{host}")
+          raise InputError(
+            "target is outside scope: \{host} (the default allows loopback only; use --scope FILE with an authorized numeric allowlist)",
+          )
         }
     }
   }

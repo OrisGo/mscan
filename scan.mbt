@@ -242,7 +242,7 @@ pub async fn scan(
             // Pin the checked numeric address: connect never resolves the name again.
             guard scope.allows(ip) else {
               raise InputError(
-                "resolved target is outside scope: \{host} => \{ip}",
+                "resolved target is outside scope: \{host} => \{ip} (the default allows loopback only; use --scope FILE with an authorized numeric allowlist)",
               )
             }
             let result = retry_connection(retries, retry_delay_ms, () => {

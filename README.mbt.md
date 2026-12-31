@@ -57,7 +57,11 @@ includes `closed`, `timed_out`, and `failed`. Summary is written to stderr.
 
 JSONL records contain `target`, `address`, `port`, `state`, `elapsed_ms`, and
 `error` (a string or null), plus optional `service` and `probe_error` fields.
-Result order follows completion, not target order.
+Result order follows completion, not target order. Text records show the
+endpoint and state first, include service evidence and certificate summaries
+inline, quote free-form values, omit `target` when it equals `address`, and
+place `elapsed_ms` last. JSONL and CSV remain the stable machine-readable
+formats.
 Target file entries are stored in memory, but CIDRs and host × port jobs are not
 expanded into arrays. Numeric targets reached through multiple DNS names can be
 scanned more than once.
@@ -138,8 +142,10 @@ before the ccache directory in PATH when running MoonBit build commands.
 - `--deadline MS`: global wall-time budget including input/output and Nmap;
   cancels work and retains written results, returning 124.
 - `--progress MS`: writes completed/open counts and elapsed time to stderr on
-  result completion, at most once per interval. Final summary always appears
-  after a completed scan; stalled scans have no periodic completion updates.
+  result completion, at most once per interval (default 1000 ms; `0` disables).
+  Final summary always appears after a completed scan and reports total elapsed
+  time, omitting zero-valued state counts; a scan with no open ports says so on
+  stderr. Stalled scans have no periodic completion updates.
 - `--format csv`: header plus quoted CSV rows, including service evidence as JSON.
 - `--nmap PATH`: invokes the chosen executable after scanning, using `-sT -sV
   -Pn -n -p PORTS ADDRESS`, with `-6` for IPv6. Output goes to stderr. At most

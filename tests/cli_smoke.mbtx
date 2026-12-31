@@ -18,12 +18,20 @@ async fn invoke(args : ArrayView[String]) -> @process.ProcessResult {
 
 ///|
 async fn main {
-  assert_true(invoke(["--help"]).stdout_text().contains("Usage:"))
+  let help_text = invoke(["--help"]).stdout_text()
+  assert_true(help_text.contains("Usage:"))
+  assert_true(help_text.contains("Examples:"))
+  assert_true(help_text.contains("--progress MS"))
   assert_eq(invoke(["--version"]).stdout_text(), "mscan 0.1.1\n")
   assert_eq(invoke(["localhost", "-p", "0"]).exit_code, 2)
   assert_eq(invoke(["localhost", "--concurrency", "0"]).exit_code, 2)
-  assert_eq(invoke(["192.0.2.1", "-p", "80"]).exit_code, 2)
-  assert_eq(invoke(["127.0.0.1", "--checks"]).exit_code, 2)
+  let out_of_scope = invoke(["192.0.2.1", "-p", "80"])
+  assert_eq(out_of_scope.exit_code, 2)
+  assert_true(out_of_scope.stderr_text().contains("--scope"),
+    msg=out_of_scope.stderr_text())
+  let missing_probe = invoke(["127.0.0.1", "--checks"])
+  assert_eq(missing_probe.exit_code, 2)
+  assert_true(missing_probe.stderr_text().contains("auto, banner, http or https"))
   assert_eq(invoke(["127.0.0.1", "--rate", "0"]).exit_code, 2)
   assert_eq(invoke(["127.0.0.0/8", "-p", "80"]).exit_code, 2)
   assert_eq(invoke(["127.0.0.1", "-p", "80,443", "--retries", "1", "--max-attempts", "3"]).exit_code, 2)
@@ -59,6 +67,7 @@ async fn main {
   assert_true(record is { "state": String("open"), "address": String("127.0.0.1"), "error": Null, .. })
   assert_eq(@fs.read_text(output), stdout)
   assert_true(result.stderr_text().contains("completed=1 open=1"))
+  assert_true(result.stderr_text().contains("elapsed_ms="))
   let scoped = invoke(["127.0.0.1", "-p", port, "--scope", scope])
   assert_eq(scoped.exit_code, 0)
   @fs.write_text(scope, "192.0.2.0/24\n")
@@ -69,6 +78,24 @@ async fn main {
   assert_eq(excluded.exit_code, 0)
   assert_eq(excluded.stdout_text(), "")
   assert_true(excluded.stderr_text().contains("completed=0"))
+  assert_true(excluded.stderr_text().contains("no open ports found"))
+  assert_eq(invoke(["127.0.0.1", "-p", port, "--progress", "0"]).exit_code, 0)
+  let reservation = @socket.TcpServer(@socket.Addr::parse("127.0.0.1:0"))
+  let closed_port = reservation.local_addr().port.to_string()
+  reservation.close()
+  let port_pair = port + "," + closed_port
+  let default_output = invoke(["127.0.0.1", "-p", port_pair, "--timeout", "100", "--progress", "0"])
+  assert_eq(default_output.exit_code, 0)
+  assert_true(default_output.stdout_text().contains("127.0.0.1:" + port + " open"),
+    msg=default_output.stdout_text())
+  assert_false(default_output.stdout_text().contains(":" + closed_port + " "),
+    msg=default_output.stdout_text())
+  let all_output = invoke(["127.0.0.1", "-p", port_pair, "--all", "--timeout", "100", "--progress", "0"])
+  assert_eq(all_output.exit_code, 0)
+  assert_true(all_output.stdout_text().contains("127.0.0.1:" + port + " open"),
+    msg=all_output.stdout_text())
+  assert_true(all_output.stdout_text().contains(":" + closed_port + " "),
+    msg=all_output.stdout_text())
   let csv = invoke(["127.0.0.1", "-p", port, "--format", "csv"])
   assert_true(csv.stdout_text().has_prefix("target,address,port,state,elapsed_ms,attempts,error,service,probe_error,detection\n"))
   assert_true(csv.stdout_text().contains("\"127.0.0.1\",\"127.0.0.1\","))
@@ -100,16 +127,26 @@ async fn main {
   defer web.close()
   @async.with_task_group(group => {
     group.spawn_bg(() => {
-      let client = web.accept()
-      defer client.close()
-      ignore(client.read())
-      client.write(b"HTTP/1.0 200 OK\r\nServer: fixture\r\n\r\n<title>fixture</title>")
+      for _ in 0..<2 {
+        let client = web.accept()
+        defer client.close()
+        ignore(client.read())
+        client.write(b"HTTP/1.0 200 OK\r\nServer: fixture\r\n\r\n<title>fixture app</title>")
+      }
     })
-    let result = invoke(["127.0.0.1", "-p", web.local_addr().port.to_string(),
+    let web_port = web.local_addr().port.to_string()
+    let result = invoke(["127.0.0.1", "-p", web_port,
       "--probe", "http", "--checks", "--rules", rules_path, "--format", "jsonl"])
     assert_eq(result.exit_code, 0)
     assert_true(@json.parse(result.stdout_text().trim()) is { "detection": {
       "findings": Array(findings), "errors": Array([]), .. }, .. } && findings.length() == 2)
+    let text = invoke(["127.0.0.1", "-p", web_port, "--probe", "http"])
+    assert_eq(text.exit_code, 0)
+    let line = text.stdout_text()
+    assert_true(line.contains("service=http status=200 title=\"fixture app\" server=fixture"),
+      msg=line)
+    assert_false(line.contains("target="), msg=line)
+    assert_true(line.contains(" elapsed_ms="), msg=line)
   })
   if @async.platform is Windows {
     println("Console-signal smoke pending Windows console harness; deadline cancellation is tested")

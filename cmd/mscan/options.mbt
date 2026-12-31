@@ -80,7 +80,7 @@ fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
     retries: 0,
     retry_delay_ms: 100,
     deadline_ms: 60000,
-    progress_ms: 0,
+    progress_ms: 1000,
     nmap: None,
     checks: false,
     rules: None,
@@ -151,7 +151,7 @@ fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
       "--retries" => options.retries = number(value, flag, 0, 10)
       "--retry-delay" => options.retry_delay_ms = number(value, flag, 0, 60000)
       "--deadline" => options.deadline_ms = number(value, flag, 1, 2147483647)
-      "--progress" => options.progress_ms = number(value, flag, 1, 2147483647)
+      "--progress" => options.progress_ms = number(value, flag, 0, 2147483647)
       "--nmap" => options.nmap = Some(value)
       "--rules" => options.rules = Some(value)
       "--detector-timeout" =>
@@ -184,7 +184,7 @@ fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
   }
   guard (!options.checks && options.rules is None) || options.probe != Disabled else {
     raise @scanner.InputError(
-      "--checks/--rules requires an explicit --probe mode",
+      "--checks/--rules requires an explicit --probe mode (auto, banner, http or https)",
     )
   }
   guard options.cert_ca_file is None || options.cert_verify else {
@@ -197,42 +197,63 @@ fn parse_args(args : ArrayView[String]) -> Options raise @scanner.InputError {
 let help : String =
   #|mscan — native TCP port scanner
   #|
-  #|Usage: mscan [targets...] [options]
+  #|Usage:
+  #|  mscan [targets...] [options]
+  #|
+  #|Targets:
   #|  -a, --target IP,HOST,CIDR     Add targets (repeatable; IPv4 CIDR, IPv6 literals)
-  #|  -f, --targets-file PATH      Add targets, one per line (# comments allowed)
-  #|  -p, --ports LIST             Ports/ranges (default: 22,80,443,445,3389,8080)
-  #|      --exclude TARGETS        Exclude hosts/IPs/CIDRs (repeatable)
-  #|      --exclude-ports LIST     Exclude ports/ranges
-  #|      --scope PATH             Authorized numeric IP/CIDR allowlist (default: loopback only)
-  #|      --max-hosts N            Planned target limit (default: 256)
-  #|      --max-attempts N         TCP attempt budget including retries (default: 65536)
-  #|      --dry-run                Validate and print JSON plan without DNS/TCP/Nmap
-  #|      --audit PATH             Write lifecycle and result JSONL to a new audit file
-  #|  -c, --concurrency N          Worker limit (default: 32; 1..1024)
-  #|  -t, --timeout MS             Connect/DNS timeout (default: 1000)
-  #|      --rate N                 Connection starts/sec (default: 100; 1..1000)
-  #|      --all                    Emit all states (default: open ports only)
-  #|      --probe MODE             auto|banner|http|https (default: disabled)
-  #|      --probe-timeout MS       Total probe time per connection (default: 1500)
+  #|  -f, --targets-file PATH       Add targets, one per line (# comments allowed)
+  #|      --exclude TARGETS         Exclude hosts/IPs/CIDRs (repeatable)
+  #|  -p, --ports LIST              Ports/ranges (default: 22,80,443,445,3389,8080)
+  #|      --exclude-ports LIST      Exclude ports/ranges
+  #|
+  #|Scan control:
+  #|  -c, --concurrency N           Worker limit (default: 32; 1..1024)
+  #|  -t, --timeout MS              Connect/DNS timeout (default: 1000)
+  #|      --rate N                  Connection starts/sec (default: 100; 1..1000)
+  #|      --retries N               Retry timed-out/failed connections (default 0; max 10)
+  #|      --retry-delay MS          Fixed retry delay (default: 100; max 60000)
+  #|      --deadline MS             Global deadline including Nmap (default: 60000; exit 124)
+  #|      --progress MS             Progress interval to stderr; 0 disables (default: 1000)
+  #|      --all                     Emit all states (default: open ports only)
+  #|
+  #|Service discovery:
+  #|      --probe MODE              auto|banner|http|https (default: disabled)
+  #|      --probe-timeout MS        Total probe time per connection (default: 1500)
   #|      --max-probe-bytes N       Response cap (default: 16384; max 1048576)
   #|      --cert-verify             Verify collected leaf offline (OpenSSL trust/name/time)
   #|      --cert-ca-file PATH       Use an explicit PEM trust file with --cert-verify
   #|      --openssl PATH            OpenSSL 3+ executable for certificate metadata
-  #|      --retries N              Retry timed-out/failed connections (default 0; max 10)
-  #|      --retry-delay MS         Fixed retry delay (default: 100; max 60000)
-  #|      --deadline MS            Global deadline including Nmap (default: 60000; exit 124)
-  #|      --progress MS            Progress interval on result completion, to stderr
-  #|      --nmap PATH              Run this Nmap executable on discovered open ports
-  #|      --checks                 Add evidence-based inventory observations
-  #|      --rules PATH             Load schema-v1 JSON fingerprint rules
-  #|      --detector-timeout MS    Time budget per detector (default: 100)
-  #|      --max-findings N         Result cap per endpoint (default: 32; max 1024)
-  #|      --format text|jsonl|csv   Result format (default: text)
-  #|  -o, --output PATH            Also write to a new file (existing files refused)
-  #|  -h, --help                   Show help
-  #|      --version                Show version
+  #|
+  #|Detection:
+  #|      --checks                  Add evidence-based inventory observations
+  #|      --rules PATH              Load schema-v1 JSON fingerprint rules
+  #|      --detector-timeout MS     Time budget per detector (default: 100)
+  #|      --max-findings N          Result cap per endpoint (default: 32; max 1024)
+  #|
+  #|Output:
+  #|      --format text|jsonl|csv    Result format (default: text)
+  #|  -o, --output PATH             Also write to a new file (existing files refused)
+  #|      --audit PATH              Write lifecycle and result JSONL to a new audit file
+  #|
+  #|Safety and budgets:
+  #|      --scope PATH              Authorized numeric IP/CIDR allowlist (default: loopback only)
+  #|      --max-hosts N             Planned target limit (default: 256)
+  #|      --max-attempts N          TCP attempt budget including retries (default: 65536)
+  #|      --dry-run                 Validate and print JSON plan without DNS/TCP/Nmap
+  #|      --nmap PATH               Run this Nmap executable on discovered open ports
+  #|
+  #|General:
+  #|  -h, --help                    Show help
+  #|      --version                 Show version
+  #|
+  #|Examples:
+  #|  mscan 127.0.0.1 -p 1-1024 --all
+  #|  mscan 127.0.0.1 -p 8080 --probe http --checks --rules fingerprints/example.json --format jsonl
+  #|  mscan -f targets.txt --scope authorized-scope.txt --rate 100 --progress 500
   #|
   #|Hostnames resolve to one IP. CIDRs include network/broadcast addresses.
-  #|Scan only assets you own or are explicitly authorized to test.
+  #|The default scope allows loopback only; pass --scope FILE for other targets.
   #|Summary goes to stderr. Ctrl-C stops workers and closes resources.
+  #|Scan only assets you own or are explicitly authorized to test.
   #|Exit: 0=completed, 1=scan/IO error, 2=invalid arguments, 124=deadline, 130=cancelled.

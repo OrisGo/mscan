@@ -69,39 +69,99 @@ pub fn ScanResult::to_csv(self : ScanResult) -> String {
 }
 
 ///|
+/// Quote a free-form value when it could blur the field boundary, and escape
+/// quotes and backslashes so the one-line record stays unambiguous.
+fn text_quoted(value : String) -> String {
+  let text = terminal_text(value)
+  let output = StringBuilder()
+  let mut quote = text.is_empty()
+  for c in text {
+    if c == '"' || c == '\\' {
+      quote = true
+      output.write_char('\\')
+      output.write_char(c)
+    } else if c == ' ' || c == '=' {
+      quote = true
+      output.write_char(c)
+    } else {
+      output.write_char(c)
+    }
+  }
+  if quote {
+    "\"" + output.to_string() + "\""
+  } else {
+    output.to_string()
+  }
+}
+
+///|
+fn text_field(key : String, value : String) -> String {
+  " " + key + "=" + text_quoted(value)
+}
+
+///|
+/// Human-readable single-line record. Service evidence and certificate
+/// summaries are included, free-form values are quoted, `target` is only shown
+/// when it differs from the address, and elapsed time is placed last.
 pub fn ScanResult::to_text(self : ScanResult) -> String {
-  let suffix = match self.service {
-    None => ""
-    Some(info) =>
-      " service=\{info.protocol}" +
-      (match info.http_status {
-        Some(code) => " status=\{code}"
-        None => ""
-      }) +
-      (match info.title {
-        Some(title) => " title=\{terminal_text(title)}"
-        None => ""
-      })
+  let output = StringBuilder()
+  output.write_string("\{self.address}:\{self.port} \{self.state.to_string()}")
+  match self.service {
+    None => ()
+    Some(info) => {
+      output.write_string(text_field("service", info.protocol))
+      if info.http_status is Some(code) {
+        output.write_string(" status=\{code}")
+      }
+      if info.title is Some(title) {
+        output.write_string(text_field("title", title))
+      }
+      if info.server is Some(server) {
+        output.write_string(text_field("server", server))
+      }
+      if info.location is Some(location) {
+        output.write_string(text_field("location", location))
+      }
+      if info.banner is Some(banner) {
+        output.write_string(text_field("banner", banner))
+      }
+      if info.certificate is Some(cert) {
+        output.write_string(text_field("cert_subject", cert.subject))
+        output.write_string(text_field("cert_sha256", cert.sha256_fingerprint))
+        output.write_string(text_field("cert_verify", cert.verification.status))
+      }
+      if info.certificate_error is Some(message) {
+        output.write_string(text_field("cert_error", message))
+      }
+      if info.truncated {
+        output.write_string(" truncated=true")
+      }
+      ()
+    }
   }
-  let detections = match self.detection {
-    Some(report) if !report.findings.is_empty() =>
-      " findings=" + report.findings.map(f => terminal_text(f.id)).join(",")
-    _ => ""
+  match self.detection {
+    Some(report) if !report.findings.is_empty() => {
+      output.write_string(" findings=")
+      output.write_string(report.findings.map(f => text_quoted(f.id)).join(","))
+    }
+    _ => ()
   }
-  let errors = (match self.error {
-      Some(message) => " error=" + terminal_text(message)
-      None => ""
-    }) +
-    (match self.probe_error {
-      Some(message) => " probe_error=" + terminal_text(message)
-      None => ""
-    }) +
-    (match self.detection {
-      Some(report) if !report.errors.is_empty() =>
-        " detector_errors=\{report.errors.length()}"
-      _ => ""
-    })
-  "\{self.address}:\{self.port} \{self.state.to_string()} target=\{self.target} elapsed_ms=\{self.elapsed_ms}\{suffix}\{detections}\{errors}"
+  if self.error is Some(message) {
+    output.write_string(text_field("error", message))
+  }
+  if self.probe_error is Some(message) {
+    output.write_string(text_field("probe_error", message))
+  }
+  match self.detection {
+    Some(report) if !report.errors.is_empty() =>
+      output.write_string(" detector_errors=\{report.errors.length()}")
+    _ => ()
+  }
+  if self.target != self.address {
+    output.write_string(text_field("target", self.target))
+  }
+  output.write_string(" elapsed_ms=\{self.elapsed_ms}")
+  output.to_string()
 }
 
 ///|

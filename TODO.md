@@ -112,3 +112,15 @@
    P1          │ 6           │ 支持 --flag=value                      │ CLI 习惯兼容
    P2          │ 9, 10, 12   │ SAN 解析收窄、probe 函数拆分、常量提取 │ 代码健壮性和可维护性
    P3          │ 13-17       │ 功能补全和测试覆盖                     │ 长期质量
+  ──────
+  已完成（用户体验 1-5）：
+  1. text 输出：行首 endpoint+state，补全 service/banner/server/location/证书摘要与校验结果，
+     title 等自由文本按需引号与转义，target 仅在不同于 address 时显示，elapsed_ms 移到末尾。
+  2. stderr 摘要：保留 completed/open，省略为零的计数，追加总耗时 elapsed_ms；
+     open=0 时提示 "no open ports found"（未用 --all 时附带提示）。
+  3. --help 按 Targets / Scan control / Service discovery / Detection / Output /
+     Safety and budgets / General 分组，并给出使用示例。
+  4. 错误提示：scope 拒绝信息提示默认仅回环及 --scope FILE 的用法；
+     --checks/--rules 错误信息列出可用的 --probe 模式。
+  5. --progress 默认 1000ms，--progress 0 可关闭（当前 stdio API 无 TTY 检测）。
+  另：为通过新版工具链的 --deny-warn，将 4 个仅含私有字段的公开类型改为抽象 struct（接口等价）。

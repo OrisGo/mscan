@@ -7,8 +7,8 @@ priv struct FingerprintRule {
 }
 
 ///|
-pub struct RuleSet {
-  priv rules : Array[FingerprintRule]
+struct RuleSet {
+  rules : Array[FingerprintRule]
 }
 
 ///|

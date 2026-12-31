@@ -6,11 +6,11 @@ priv struct IpRange {
 
 ///|
 /// A compact target plan. CIDRs are normalized, merged and excluded before iteration.
-pub struct TargetPlan {
-  priv ranges : Array[IpRange]
-  priv hosts : Array[String]
-  priv excluded_ranges : Array[IpRange]
-  priv excluded_hosts : Set[String]
+struct TargetPlan {
+  ranges : Array[IpRange]
+  hosts : Array[String]
+  excluded_ranges : Array[IpRange]
+  excluded_hosts : Set[String]
 }
 
 ///|

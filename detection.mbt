@@ -67,8 +67,8 @@ pub fn ScanResult::with_detection(
 
 ///|
 /// Basic inventory observations. These findings are not vulnerability claims.
-pub struct InventoryDetector {
-  priv version : Int32
+struct InventoryDetector {
+  version : Int32
 }
 
 ///|

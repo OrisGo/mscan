@@ -199,9 +199,30 @@ async fn run(options : Options, audit : Audit) -> Int32 {
       }
     },
   )
-  @stdio.stderr.text.write(
-    "completed=\{summary.completed} open=\{summary.open} closed=\{summary.closed} timed_out=\{summary.timed_out} failed=\{summary.failed}\n",
+  let summary_line = StringBuilder()
+  summary_line.write_string(
+    "completed=\{summary.completed} open=\{summary.open}",
   )
+  if summary.closed > 0 {
+    summary_line.write_string(" closed=\{summary.closed}")
+  }
+  if summary.timed_out > 0 {
+    summary_line.write_string(" timed_out=\{summary.timed_out}")
+  }
+  if summary.failed > 0 {
+    summary_line.write_string(" failed=\{summary.failed}")
+  }
+  summary_line.write_string(" elapsed_ms=\{@async.now() - started}\n")
+  @stdio.stderr.text.write(summary_line.to_string())
+  if summary.open == 0 {
+    @stdio.stderr.text.write(
+      if options.all {
+        "no open ports found\n"
+      } else {
+        "no open ports found; use --all to include closed, timed_out and failed results\n"
+      },
+    )
+  }
   audit.write("summary", {
     "completed": Json::number(summary.completed.to_double()),
     "open": Json::number(summary.open.to_double()),

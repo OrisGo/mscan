@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "OrisGo/mscan"
 
 import {
@@ -59,9 +59,7 @@ pub(all) struct Finding {
   evidence : String
 }
 
-pub struct InventoryDetector {
-  // private fields
-}
+type InventoryDetector
 pub fn InventoryDetector::new() -> Self
 pub impl Detector for InventoryDetector
 
@@ -83,9 +81,7 @@ pub(all) enum ProbeMode {
   Https
 }
 
-pub struct RuleSet {
-  // private fields
-}
+type RuleSet
 pub fn RuleSet::parse(String) -> Self raise InputError
 pub impl Detector for RuleSet
 
@@ -128,9 +124,7 @@ pub struct ScanSummary {
 }
 pub fn ScanSummary::new() -> Self
 
-pub struct Scope {
-  // private fields
-}
+type Scope
 pub fn Scope::contains(Self, String) -> Bool raise InputError
 pub fn Scope::loopback() -> Self
 pub fn Scope::parse(ArrayView[String]) -> Self raise InputError
@@ -151,9 +145,7 @@ pub struct ServiceInfo {
 }
 pub fn ServiceInfo::to_json(Self) -> @json.Json
 
-pub struct TargetPlan {
-  // private fields
-}
+type TargetPlan
 pub fn TargetPlan::hosts(Self) -> Iter[String]
 pub fn TargetPlan::parse(ArrayView[String], exclude? : ArrayView[String]) -> Self raise InputError
 pub fn TargetPlan::preview(Self, ArrayView[Int32], scope? : Scope, retries? : Int32, max_hosts? : Int32, max_attempts? : Int32) -> ScanPreview raise InputError
