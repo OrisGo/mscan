@@ -82,26 +82,49 @@ pub impl Detector for RuleSet with fn id(_) {
 }
 
 ///|
+fn lower_optional(value : String?) -> String? {
+  match value {
+    Some(text) => Some(ascii_lower(text))
+    None => None
+  }
+}
+
+///|
 pub impl Detector for RuleSet with fn inspect(self, result) {
   let findings = []
   if result.service is Some(info) {
+    let values : Array[String?] = [
+      Some(info.protocol),
+      info.banner,
+      info.server,
+      info.title,
+      info.location,
+      info.http_status.map(code => code.to_string()),
+    ]
+    let lowered = values.map(lower_optional)
+    let mut rule_index = 0
     for rule in self.rules {
-      @async.pause()
-      let value = match rule.field {
-        "protocol" => Some(info.protocol)
-        "banner" => info.banner
-        "server" => info.server
-        "title" => info.title
-        "location" => info.location
-        "http_status" => info.http_status.map(code => code.to_string())
-        _ => None
+      if rule_index % 16 == 0 {
+        @async.pause()
       }
-      if value is Some(value) && ascii_lower(value).contains(rule.needle) {
-        findings.push({
-          id: rule.id,
-          name: rule.name,
-          evidence: value[:1024].to_owned(),
-        })
+      rule_index += 1
+      let index = match rule.field {
+        "protocol" => 0
+        "banner" => 1
+        "server" => 2
+        "title" => 3
+        "location" => 4
+        "http_status" => 5
+        _ => -1
+      }
+      if index >= 0 && lowered[index] is Some(lowered_value) {
+        if values[index] is Some(value) && lowered_value.contains(rule.needle) {
+          findings.push({
+            id: rule.id,
+            name: rule.name,
+            evidence: value[:1024].to_owned(),
+          })
+        }
       }
     }
   }

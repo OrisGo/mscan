@@ -79,6 +79,23 @@ impl Detector for TestDetector with fn inspect(self, _) {
 }
 
 ///|
+async test "rule matching reuses lowered evidence across fields" {
+  let source =
+    #|{"version":1,"rules":[{"id":"server","name":"server","field":"server","contains":"nginx"},{"id":"status","name":"status","field":"http_status","contains":"200"},{"id":"missing","name":"missing","field":"title","contains":"x"}]}
+  let result = {
+    ..evidence_fixture(),
+    service: Some({
+      ..service("http"),
+      server: Some("NGINX"),
+      http_status: Some(200),
+    }),
+  }
+  let report = detect(result, [RuleSet::parse(source)])
+  assert_eq(report.errors, [])
+  assert_eq(report.findings.map(f => f.id), ["server", "status"])
+}
+
+///|
 async test "detector deadlines, failures and findings are isolated" {
   let report = detect(
     evidence_fixture(),
