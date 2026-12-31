@@ -77,6 +77,46 @@ async test "Content-Length finishes without waiting for keep-alive close" {
 }
 
 ///|
+test "incremental chunk parser handles one-byte growth" {
+  let wire = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3;x=y\r\nabc\r\n0\r\nX-Trailer: yes\r\n\r\n"
+  let head = http_head(wire).unwrap()
+  let buffer = wire.to_fixedarray()
+  let progress : ChunkProgress = {
+    offset: head.body_offset,
+    remaining: 0,
+    state: SizeLine,
+  }
+  let mut completed_at = -1
+  for used in head.body_offset..<=wire.length() {
+    if chunk_progress(progress, buffer, used) {
+      completed_at = used
+      break
+    }
+  }
+  assert_eq(completed_at, wire.length())
+}
+
+///|
+async test "incremental reader skips streamed informational responses" {
+  let (reader, writer) = @io.memory_pipe()
+  defer reader.close()
+  defer writer.close()
+  @async.with_task_group(group => {
+    group.spawn_bg(() => {
+      writer.write(b"HTTP/1.1 100 Continue\r\n\r\n")
+      @async.sleep(2)
+      writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello")
+    })
+    let bytes = @async.with_timeout(100, () => {
+      read_http(reader, 4096, on_data=_ => ())
+    })
+    let info = http_info(bytes, false, false)
+    assert_eq(info.http_status, Some(200))
+    assert_eq(info.title, None)
+  })
+}
+
+///|
 async test "split chunked framing is reconstructed before title parsing" {
   let (reader, writer) = @io.memory_pipe()
   defer reader.close()

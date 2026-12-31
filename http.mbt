@@ -243,34 +243,243 @@ fn http_evidence(head : HttpHead, secure : Bool) -> ServiceInfo {
 }
 
 ///|
+fn snapshot_buffer(buffer : FixedArray[Byte], used : Int32) -> Bytes {
+  Bytes::from_array(buffer[:used].to_owned())
+}
+
+///|
+fn find_header_terminator(
+  buffer : FixedArray[Byte],
+  from : Int32,
+  to : Int32,
+) -> Int32? {
+  if to - from < 4 {
+    return None
+  }
+  for i in from..<(to - 3) {
+    if buffer[i] == b'\r' &&
+      buffer[i + 1] == b'\n' &&
+      buffer[i + 2] == b'\r' &&
+      buffer[i + 3] == b'\n' {
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
+fn find_crlf_fixed(
+  buffer : FixedArray[Byte],
+  from : Int32,
+  to : Int32,
+) -> Int32? {
+  if to - from < 2 {
+    return None
+  }
+  for i in from..<(to - 1) {
+    if buffer[i] == b'\r' && buffer[i + 1] == b'\n' {
+      return Some(i)
+    }
+  }
+  None
+}
+
+///|
+fn find_crlfcrlf_fixed(
+  buffer : FixedArray[Byte],
+  from : Int32,
+  to : Int32,
+) -> Bool {
+  if to - from < 4 {
+    return false
+  }
+  for i in from..<(to - 3) {
+    if buffer[i] == b'\r' &&
+      buffer[i + 1] == b'\n' &&
+      buffer[i + 2] == b'\r' &&
+      buffer[i + 3] == b'\n' {
+      return true
+    }
+  }
+  false
+}
+
+///|
+priv enum ChunkState {
+  SizeLine
+  Data
+  DataCrlf
+  Trailers
+}
+
+///|
+priv struct ChunkProgress {
+  mut offset : Int32
+  mut remaining : Int32
+  mut state : ChunkState
+}
+
+///|
+fn chunk_progress(
+  progress : ChunkProgress,
+  buffer : FixedArray[Byte],
+  used : Int32,
+) -> Bool raise InputError {
+  for ;; {
+    match progress.state {
+      SizeLine =>
+        match find_crlf_fixed(buffer, progress.offset, used) {
+          None => return false
+          Some(end) => {
+            guard end - progress.offset <= 1024 else {
+              raise InputError("HTTP chunk size line exceeds limit")
+            }
+            let line = @utf8.decode_lossy(
+              Bytes::from_array(buffer[progress.offset:end].to_owned()),
+            )
+            let size = hex_number(
+              line.split(";").next().unwrap().trim(),
+              2147483647,
+            )
+            progress.offset = end + 2
+            if size == 0 {
+              progress.state = Trailers
+            } else {
+              progress.remaining = size
+              progress.state = Data
+            }
+          }
+        }
+      Data => {
+        let available = used - progress.offset
+        if available < progress.remaining {
+          progress.offset = used
+          progress.remaining -= available
+          return false
+        }
+        progress.offset += progress.remaining
+        progress.remaining = 0
+        progress.state = DataCrlf
+      }
+      DataCrlf => {
+        if used - progress.offset < 2 {
+          return false
+        }
+        guard buffer[progress.offset] == b'\r' &&
+          buffer[progress.offset + 1] == b'\n' else {
+          raise InputError("invalid HTTP chunk delimiter")
+        }
+        progress.offset += 2
+        progress.state = SizeLine
+      }
+      Trailers => {
+        if used - progress.offset >= 2 &&
+          buffer[progress.offset] == b'\r' &&
+          buffer[progress.offset + 1] == b'\n' {
+          return true
+        }
+        return find_crlfcrlf_fixed(buffer, progress.offset, used)
+      }
+    }
+  }
+  false
+}
+
+///|
+priv enum BodyFraming {
+  NoBody
+  ContentLength(Int32)
+  Chunked(ChunkProgress)
+  UntilEof
+}
+
+///|
 async fn[R : @io.BinaryReader] read_http(
   reader : R,
   max_bytes : Int32,
-  on_data~ : (Bytes) -> Unit,
+  on_data~ : (BytesView) -> Unit,
 ) -> Bytes {
   let buffer = FixedArray::make(max_bytes, b'\x00')
   let mut used = 0
+  let mut head : HttpHead? = None
+  let mut framing : BodyFraming = UntilEof
+  let mut header_scan_from = 0
+  let mut notified_size = 0
   while used < max_bytes {
     let count = reader.read_into(buffer.mut_view(start=used))
     let eof = count == 0
     used += count
-    let bytes = Bytes::from_array(buffer[:used].to_owned())
-    if http_head(bytes) is Some(head) {
-      // Retain header evidence even when body decoding later fails or times out.
-      let framed = http_body(bytes, head, eof, max_bytes)
-      on_data(bytes)
-      if framed.complete {
-        return bytes
+    if head is None {
+      let mut searching = true
+      while searching {
+        match find_header_terminator(buffer, header_scan_from, used) {
+          Some(end) =>
+            match http_head(snapshot_buffer(buffer, used)) {
+              Some(parsed) => {
+                head = Some(parsed)
+                if parsed.code is (204 | 304) {
+                  framing = NoBody
+                } else if parsed.headers.get("transfer-encoding")
+                  is Some(encoding) {
+                  guard ascii_lower(encoding) == "chunked" else {
+                    raise InputError("unsupported transfer encoding")
+                  }
+                  framing = Chunked({
+                    offset: parsed.body_offset,
+                    remaining: 0,
+                    state: SizeLine,
+                  })
+                } else if parsed.headers.get("content-length") is Some(length) {
+                  framing = ContentLength(decimal(length[:], 2147483647))
+                } else {
+                  framing = UntilEof
+                }
+                searching = false
+              }
+              None => header_scan_from = end + 4
+            }
+          None => {
+            header_scan_from = Int32::max(header_scan_from, used - 3)
+            searching = false
+          }
+        }
+      }
+    }
+    let mut complete = false
+    if head is Some(parsed) {
+      complete = match framing {
+        NoBody => true
+        ContentLength(length) => used - parsed.body_offset >= length
+        Chunked(progress) => chunk_progress(progress, buffer, used)
+        UntilEof => eof
+      }
+    }
+    if head is Some(_) {
+      let mut snapshot : Bytes? = None
+      if complete || eof || notified_size == 0 || used >= notified_size * 2 {
+        let bytes = snapshot_buffer(buffer, used)
+        on_data(bytes)
+        notified_size = used
+        snapshot = Some(bytes)
+      }
+      if complete {
+        match snapshot {
+          Some(bytes) => return bytes
+          None => return snapshot_buffer(buffer, used)
+        }
       }
       if eof {
         raise InputError("incomplete HTTP body")
       }
-    }
-    if eof {
+    } else if eof {
       break
     }
   }
-  Bytes::from_array(buffer[:used].to_owned())
+  let bytes = snapshot_buffer(buffer, used)
+  if head is Some(_) && notified_size != used {
+    on_data(bytes)
+  }
+  bytes
 }
 
 ///|
