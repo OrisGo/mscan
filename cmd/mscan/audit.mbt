@@ -32,7 +32,7 @@ async fn Audit::start(options : Options) -> Audit {
   }
   errdefer (if file is Some(file) { file.close() })
   audit.write("started", {
-    "version": "0.1.1",
+    "version": @scanner.version,
     "policy": options.policy(),
     "dry_run": options.dry_run,
     "requested_targets": options.targets,

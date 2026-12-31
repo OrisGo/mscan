@@ -17,6 +17,8 @@ pub fn parse_ports(String) -> Array[Int32] raise InputError
 
 pub async fn scan(TargetPlan, ArrayView[Int32], concurrency? : Int32, timeout_ms? : Int32, rate? : Int32, probe? : ProbeMode, probe_timeout_ms? : Int32, max_probe_bytes? : Int32, retries? : Int32, retry_delay_ms? : Int32, scope? : Scope, max_hosts? : Int32, max_attempts? : Int32, deadline_ms? : Int32, cert_verify? : Bool, cert_ca_file? : String, openssl? : String, on_result~ : async (ScanResult) -> Unit) -> ScanSummary
 
+pub let version : String
+
 // Errors
 #derive(@debug.Debug)
 pub(all) suberror InputError {

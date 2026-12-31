@@ -1,4 +1,7 @@
 ///|
+pub let version : String = "0.1.1"
+
+///|
 #derive(Debug)
 pub(all) suberror InputError {
   InputError(String)

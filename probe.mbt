@@ -79,7 +79,7 @@ async fn probe_connection(
         )
       if send_http {
         let request = @utf8.encode(
-          "GET / HTTP/1.0\r\nHost: \{target}:\{address.port}\r\nUser-Agent: mscan/0.1\r\nAccept: text/html\r\nConnection: close\r\n\r\n",
+          "GET / HTTP/1.0\r\nHost: \{target}:\{address.port}\r\nUser-Agent: mscan/\{version}\r\nAccept: text/html\r\nConnection: close\r\n\r\n",
         )
         if secure {
           let tls = @tls.Tls::client(
